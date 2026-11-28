@@ -479,12 +479,6 @@ def test_log_outputs_kills_other_processes_and_returns_when_one_exits_with_warni
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
     )
-    flexmock(module).should_receive('interpret_exit_code').with_args(
-        ['sleep', '20'],
-        object,  # Depending on timing, the exit code can vary. So don't expect a particular code.
-        'borg',
-        None,
-    ).and_return(module.Exit_status.STILL_RUNNING)
     flexmock(module).should_receive('output_buffers_for_process').with_args(process, ()).and_return(
         (process.stdout,),
     )
@@ -526,12 +520,6 @@ def test_log_outputs_yields_sentinel_as_soon_as_all_stream_processes_exit():
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
     )
-    flexmock(module).should_receive('interpret_exit_code').with_args(
-        ['sleep', '20'],
-        object,  # Depending on timing, the exit code can vary. So don't expect a particular code.
-        'borg',
-        None,
-    ).and_return(module.Exit_status.STILL_RUNNING)
     flexmock(module).should_receive('output_buffers_for_process').with_args(process, ()).and_return(
         (process.stdout,),
     )

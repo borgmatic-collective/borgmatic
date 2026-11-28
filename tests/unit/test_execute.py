@@ -955,6 +955,37 @@ def test_raise_for_process_errors_with_success_process_and_warning_process_retur
     )
 
 
+def test_raise_for_process_errors_with_success_process_and_previously_killed_warning_process_bails():
+    process = flexmock(poll=lambda: 0, args=flexmock())
+    other_process = flexmock(poll=lambda: 1, args=flexmock())
+    buffer_readers = {flexmock(): module.Buffer_reader(lines=flexmock(), process=process)}
+    process_metadatas = {
+        process: module.Process_metadata(last_lines=['hi', 'there'], capture=False),
+        other_process: module.Process_metadata(
+            last_lines=['and', 'stuff'], capture=False, killed=True
+        ),
+    }
+    flexmock(module).should_receive('interpret_exit_code').with_args(
+        object, 0, object, object
+    ).and_return(module.Exit_status.SUCCESS)
+    flexmock(module).should_receive('interpret_exit_code').with_args(
+        object, 1, object, object
+    ).never()
+    flexmock(module).should_receive('log_remaining_buffer_lines').and_return(())
+    flexmock(module).should_receive('command_for_process').never()
+
+    assert (
+        module.raise_for_process_errors(
+            buffer_readers,
+            process_metadatas,
+            output_log_level=None,
+            borg_local_path=flexmock(),
+            borg_exit_codes=flexmock(),
+        )
+        is None
+    )
+
+
 def test_raise_for_process_errors_with_warning_process_and_error_process_raises():
     process = flexmock(poll=lambda: 1, args=flexmock())
     other_process = flexmock(poll=lambda: 3, args=flexmock())
@@ -1020,6 +1051,56 @@ def test_raise_for_process_errors_with_warning_process_and_running_process_kills
     )
 
 
+def test_raise_for_process_errors_twice_with_warning_process_and_running_process_kills_only_once():
+    process = flexmock(poll=lambda: 1, args=flexmock())
+    other_process = flexmock(
+        poll=lambda: None, stdout=flexmock(read=lambda size: None), args=flexmock(), pid=999
+    )
+    flexmock(module.psutil).should_receive('Process').with_args(999).and_return(
+        flexmock(children=lambda recursive: [flexmock(kill=lambda: None)])
+    )
+    other_process.should_receive('kill').once()
+    buffer_readers = {flexmock(): module.Buffer_reader(lines=flexmock(), process=process)}
+    process_metadatas = {
+        process: module.Process_metadata(last_lines=['hi', 'there'], capture=False),
+        other_process: module.Process_metadata(last_lines=['and', 'stuff'], capture=False),
+    }
+    flexmock(module).should_receive('interpret_exit_code').with_args(
+        object, 1, object, object
+    ).and_return(module.Exit_status.WARNING)
+    flexmock(module).should_receive('log_remaining_buffer_lines').and_return(())
+    command = flexmock()
+    flexmock(module).should_receive('command_for_process').and_return(command)
+
+    assert (
+        module.raise_for_process_errors(
+            buffer_readers,
+            process_metadatas,
+            output_log_level=None,
+            borg_local_path=flexmock(),
+            borg_exit_codes=flexmock(),
+        )
+        == module.Exit_status.WARNING
+    )
+
+    assert process_metadatas[other_process].killed is True
+    other_process.should_receive('poll').and_return(-9)
+    flexmock(module).should_receive('interpret_exit_code').with_args(
+        object, -9, object, object
+    ).and_return(module.Exit_status.ERROR)
+
+    assert (
+        module.raise_for_process_errors(
+            buffer_readers,
+            process_metadatas,
+            output_log_level=None,
+            borg_local_path=flexmock(),
+            borg_exit_codes=flexmock(),
+        )
+        == module.Exit_status.WARNING
+    )
+
+
 def test_raise_for_process_errors_with_error_process_and_running_process_kills_and_raises():
     process = flexmock(poll=lambda: 3, args=flexmock())
     other_process = flexmock(
@@ -1040,6 +1121,56 @@ def test_raise_for_process_errors_with_error_process_and_running_process_kills_a
     flexmock(module).should_receive('log_remaining_buffer_lines').and_return(())
     command = flexmock()
     flexmock(module).should_receive('command_for_process').and_return(command)
+
+    with pytest.raises(module.subprocess.CalledProcessError) as error:
+        module.raise_for_process_errors(
+            buffer_readers,
+            process_metadatas,
+            output_log_level=None,
+            borg_local_path=flexmock(),
+            borg_exit_codes=flexmock(),
+        )
+
+    assert error.value.returncode == 3
+    assert error.value.cmd == command
+    assert error.value.output == 'hi\nthere'
+
+
+def test_raise_for_process_errors_twice_with_error_process_and_running_process_kills_only_once():
+    process = flexmock(poll=lambda: 3, args=flexmock())
+    other_process = flexmock(
+        poll=lambda: None, stdout=flexmock(read=lambda size: None), args=flexmock(), pid=999
+    )
+    flexmock(module.psutil).should_receive('Process').with_args(999).and_return(
+        flexmock(children=lambda recursive: [flexmock(kill=lambda: None)])
+    )
+    other_process.should_receive('kill').once()
+    buffer_readers = {flexmock(): module.Buffer_reader(lines=flexmock(), process=process)}
+    process_metadatas = {
+        other_process: module.Process_metadata(last_lines=['and', 'stuff'], capture=False),
+        process: module.Process_metadata(last_lines=['hi', 'there'], capture=False),
+    }
+    flexmock(module).should_receive('interpret_exit_code').with_args(
+        object, 3, object, object
+    ).and_return(module.Exit_status.ERROR)
+    flexmock(module).should_receive('log_remaining_buffer_lines').and_return(())
+    command = flexmock()
+    flexmock(module).should_receive('command_for_process').and_return(command)
+
+    with pytest.raises(module.subprocess.CalledProcessError):
+        module.raise_for_process_errors(
+            buffer_readers,
+            process_metadatas,
+            output_log_level=None,
+            borg_local_path=flexmock(),
+            borg_exit_codes=flexmock(),
+        )
+
+    assert process_metadatas[other_process].killed is True
+    other_process.should_receive('poll').and_return(-9)
+    flexmock(module).should_receive('interpret_exit_code').with_args(
+        object, -9, object, object
+    ).and_return(module.Exit_status.ERROR)
 
     with pytest.raises(module.subprocess.CalledProcessError) as error:
         module.raise_for_process_errors(

@@ -325,9 +325,12 @@ Buffer_reader = collections.namedtuple(
 )
 
 
+# The killed flag tracks whether the process was killed by borgmatic, not whether it was killed by
+# something else.
 Process_metadata = collections.namedtuple(
     'Process_metadata',
-    ('last_lines', 'capture'),
+    ('last_lines', 'capture', 'killed'),
+    defaults=(False,),
 )
 
 
@@ -420,10 +423,14 @@ def raise_for_process_errors(
     '''
     result_status = None
 
-    for process in process_metadatas:
+    for process, process_metadata in process_metadatas.items():
         exit_code = process.poll() if buffer_readers else process.wait()
 
-        if exit_code is None:
+        # The "killed" check prevents us from interpreting the exit code of a process we killed
+        # ourselves in a previous call to raise_for_process_errors(). This avoids interpreting a
+        # SIGKILL exit code as an error even if, for instance, we originally killed the process due
+        # to a warning.
+        if exit_code is None or process_metadata.killed:
             continue
 
         exit_status = interpret_exit_code(process.args, exit_code, borg_local_path, borg_exit_codes)
@@ -433,17 +440,25 @@ def raise_for_process_errors(
 
         # Something has gone wrong. So vent each process' output buffer to prevent it from
         # hanging. And then kill the process.
-        for other_process in process_metadatas:
-            if other_process.poll() is None:
-                if other_process.stdout:
-                    other_process.stdout.read(0)
+        for other_process, other_process_metadata in process_metadatas.items():
+            # The "killed" check prevents us from killing the same process twice, which makes the
+            # behavior deterministic for tests.
+            if other_process.poll() is not None or other_process_metadata.killed:
+                continue
 
-                # Also kill child processes so they don't hang onto shared file descriptors and
-                # cause the draining below to hang.
-                for child in psutil.Process(other_process.pid).children(recursive=True):
-                    child.kill()
+            if other_process.stdout:
+                other_process.stdout.read(0)
 
-                other_process.kill()
+            # Also kill child processes so they don't hang onto shared file descriptors and
+            # cause the draining below to hang.
+            for child in psutil.Process(other_process.pid).children(recursive=True):
+                child.kill()
+
+            other_process.kill()
+
+            # Updating this dict during iteration like this should be safe. An insert or delete
+            # however would not be safe.
+            process_metadatas[other_process] = other_process_metadata._replace(killed=True)
 
         if exit_status == Exit_status.WARNING:
             result_status = Exit_status.WARNING
@@ -456,7 +471,7 @@ def raise_for_process_errors(
                 buffer_readers, process_metadatas, output_log_level, borg_local_path, capture_stderr
             )
         )
-        last_lines = process_metadatas[process].last_lines
+        last_lines = process_metadata.last_lines
 
         # If an error occurs, include its output in the raised exception so that we don't
         # inadvertently hide error output.
@@ -631,7 +646,8 @@ def log_outputs(
         buffer_readers, process_metadatas, output_log_level, borg_local_path, capture_stderr
     )
 
-    # Raise for any process errors again to handle the edge case where a process has exited after our last check.
+    # Raise for any process errors again to handle the edge case where a process has exited after
+    # our last check.
     raise_for_process_errors(
         buffer_readers,
         process_metadatas,
