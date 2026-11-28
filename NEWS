@@ -1,4 +1,4 @@
-2.2.1.dev0
+2.2.1
  * #1365: Add support for setting monitoring hook options under each repository, making those hooks
    repository-specific. See the documentation for more information:
    https://torsion.org/borgmatic/reference/configuration/monitoring/
