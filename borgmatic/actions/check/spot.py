@@ -4,6 +4,7 @@ import os
 import pathlib
 import random
 import shlex
+import stat
 import subprocess
 import textwrap
 
@@ -23,6 +24,26 @@ MAX_SPOT_CHECK_PATHS_LENGTH = 1000
 logger = logging.getLogger(__name__)
 
 
+OMITTED_SOURCE_FILE_TYPES = frozenset({stat.S_IFDIR, stat.S_IFIFO, stat.S_IFSOCK})
+BORG_DIRECTORY_FILE_TYPE = 'd'
+BORG_PIPE_FILE_TYPE = 'p'
+
+
+def borg_parity_source_path(full_source_path):
+    '''
+    For parity with what Borg includes in its archive listing, return whether the given source
+    path is a type other than directory, FIFO, or socket. This makes the count comparison work
+    properly across source paths and archive paths.
+    '''
+    try:
+        # lstat() can't distinguish valid and broken symlinks, but its use here is intentional. Borg
+        # includes any broken symlinks in its archive listing.
+        return stat.S_IFMT(os.lstat(full_source_path).st_mode) not in OMITTED_SOURCE_FILE_TYPES
+    except OSError:
+        # The path vanished or became unreadable since the dry run.
+        return False
+
+
 def collect_spot_check_source_paths(
     repository,
     config,
@@ -37,7 +58,7 @@ def collect_spot_check_source_paths(
     Given a repository configuration dict, a configuration dict, processed patterns from the
     configuration, the local Borg version, global arguments as an argparse.Namespace instance, the
     local Borg path, the remote Borg path, and the borgmatic runtime directory, collect the source
-    paths that Borg would use in an actual create (but only include files).
+    paths that Borg would use in an actual create (but omit directories, FIFOs, and sockets).
     '''
     stream_processes = any(
         borgmatic.hooks.dispatch.call_hooks(
@@ -83,13 +104,11 @@ def collect_spot_check_source_paths(
         # "/foo/file.txt" are in configured patterns, then "/foo/file.txt" will show up in Borg's
         # dry run output twice.
         dict.fromkeys(
-            path for path in paths if os.path.isfile(os.path.join(working_directory or '', path))
+            path
+            for path in paths
+            if borg_parity_source_path(os.path.join(working_directory or '', path))
         )
     )
-
-
-BORG_DIRECTORY_FILE_TYPE = 'd'
-BORG_PIPE_FILE_TYPE = 'p'
 
 
 def collect_spot_check_archive_paths(
@@ -134,6 +153,19 @@ def collect_spot_check_archive_paths(
     }
 
 
+def hashable_source_path(full_source_path):
+    '''
+    Return whether the given source path is a regular file and therefore suitable for hashing. Note
+    that with "read_special" set, Borg does store hashes of devices. We just can't meaningfully
+    compare their contents.
+    '''
+    try:
+        return stat.S_ISREG(os.lstat(full_source_path).st_mode)
+    except OSError:
+        # The path vanished or became unreadable since the dry run.
+        return False
+
+
 def compare_spot_check_hashes(
     repository,
     archive,
@@ -167,8 +199,7 @@ def compare_spot_check_hashes(
         source_path
         for source_path in source_sample_paths
         for full_source_path in (os.path.join(working_directory or '', source_path),)
-        if os.path.exists(full_source_path)
-        if not os.path.islink(full_source_path)
+        if hashable_source_path(full_source_path)
     }
     logger.debug(
         f'Sampling {sample_count} source paths (~{spot_check_config["data_sample_percentage"]}%) for spot check',
@@ -221,9 +252,10 @@ def compare_spot_check_hashes(
                         ),
                         strict=False,
                     ),
-                    # Represent non-existent files as having empty hashes so the comparison below still
-                    # works. Same thing for filesystem links, since Borg produces empty archive hashes
-                    # for them.
+                    # Represent non-existent files as having empty hashes so the comparison below
+                    # still works. Same thing for symlinks and block/character devices, since Borg
+                    # produces empty archive hashes for them (except for devices when "read_special"
+                    # is set, which won't match here).
                     **{
                         path: ''
                         for path in source_sample_paths_subset

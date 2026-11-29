@@ -4,6 +4,33 @@ from flexmock import flexmock
 from borgmatic.actions.check import spot as module
 
 
+@pytest.mark.parametrize(
+    'status_mode,expected_result',
+    (
+        (module.stat.S_IFDIR | 0o755, False),
+        (module.stat.S_IFLNK | 0o644, True),
+        (module.stat.S_IFREG | 0o644, True),
+        (module.stat.S_IFIFO | 0o644, False),
+        (module.stat.S_IFBLK | 0o644, True),
+        (module.stat.S_IFCHR | 0o644, True),
+        (module.stat.S_IFSOCK | 0o644, False),
+    ),
+    ids=('directory', 'symlink', 'regular', 'fifo', 'block_device', 'character_device', 'socket'),
+)
+def test_borg_parity_source_path_only_includes_parity_file_types(status_mode, expected_result):
+    flexmock(module.os).should_receive('lstat').with_args('/path').and_return(
+        flexmock(st_mode=status_mode)
+    )
+
+    assert module.borg_parity_source_path('/path') is expected_result
+
+
+def test_borg_parity_source_path_does_not_include_missing_file():
+    flexmock(module.os).should_receive('lstat').with_args('/path').and_raise(OSError)
+
+    assert module.borg_parity_source_path('/path') is False
+
+
 def test_collect_spot_check_source_paths_parses_borg_output_and_includes_bootstrap_config_paths():
     flexmock(module.borgmatic.hooks.dispatch).should_receive('call_hooks').and_return(
         {'hook1': False, 'hook2': True},
@@ -35,7 +62,7 @@ def test_collect_spot_check_source_paths_parses_borg_output_and_includes_bootstr
         '+ /etc/other',
         '? /nope',
     )
-    flexmock(module.os.path).should_receive('isfile').and_return(True)
+    flexmock(module).should_receive('borg_parity_source_path').and_return(True)
 
     assert module.collect_spot_check_source_paths(
         repository={'path': 'repo'},
@@ -47,6 +74,56 @@ def test_collect_spot_check_source_paths_parses_borg_output_and_includes_bootstr
         remote_path=flexmock(),
         borgmatic_runtime_directory='/run/borgmatic',
     ) == ('/etc/path', '/etc/other')
+
+
+def test_collect_spot_check_source_paths_with_non_borg_parity_paths_omits_them():
+    flexmock(module.borgmatic.hooks.dispatch).should_receive('call_hooks').and_return(
+        {'hook1': False, 'hook2': True},
+    )
+    flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
+        flexmock(),
+    )
+    flexmock(module.borgmatic.borg.create).should_receive('make_base_create_command').with_args(
+        dry_run=True,
+        repository_path='repo',
+        config=object,
+        patterns=object,
+        local_borg_version=object,
+        global_arguments=object,
+        borgmatic_runtime_directory='/run/borgmatic',
+        local_path=object,
+        remote_path=object,
+        stream_processes=True,
+    ).and_return((('borg', 'create'), ('repo::archive',), flexmock()))
+    flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
+        flexmock(),
+    )
+    flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
+    flexmock(module.borgmatic.execute).should_receive(
+        'execute_command_and_capture_output',
+    ).and_yield(
+        'warning: stuff',
+        '- /etc/path',
+        '+ /etc/other',
+        '? /nope',
+    )
+    flexmock(module).should_receive('borg_parity_source_path').with_args('/etc/path').and_return(
+        True
+    )
+    flexmock(module).should_receive('borg_parity_source_path').with_args('/etc/other').and_return(
+        False
+    )
+
+    assert module.collect_spot_check_source_paths(
+        repository={'path': 'repo'},
+        config={'working_directory': '/'},
+        patterns=flexmock(),
+        local_borg_version=flexmock(),
+        global_arguments=flexmock(),
+        local_path=flexmock(),
+        remote_path=flexmock(),
+        borgmatic_runtime_directory='/run/borgmatic',
+    ) == ('/etc/path',)
 
 
 def test_collect_spot_check_source_paths_omits_progress_from_create_dry_run_command():
@@ -80,7 +157,7 @@ def test_collect_spot_check_source_paths_omits_progress_from_create_dry_run_comm
         '+ /etc/other',
         '? /nope',
     )
-    flexmock(module.os.path).should_receive('isfile').and_return(True)
+    flexmock(module).should_receive('borg_parity_source_path').and_return(True)
 
     assert module.collect_spot_check_source_paths(
         repository={'path': 'repo'},
@@ -125,7 +202,7 @@ def test_collect_spot_check_source_paths_passes_through_stream_processes_false()
         '+ /etc/other',
         '? /nope',
     )
-    flexmock(module.os.path).should_receive('isfile').and_return(True)
+    flexmock(module).should_receive('borg_parity_source_path').and_return(True)
 
     assert module.collect_spot_check_source_paths(
         repository={'path': 'repo'},
@@ -170,7 +247,7 @@ def test_collect_spot_check_source_paths_without_working_directory_parses_borg_o
         '+ /etc/other',
         '? /nope',
     )
-    flexmock(module.os.path).should_receive('isfile').and_return(True)
+    flexmock(module).should_receive('borg_parity_source_path').and_return(True)
 
     assert module.collect_spot_check_source_paths(
         repository={'path': 'repo'},
@@ -182,55 +259,6 @@ def test_collect_spot_check_source_paths_without_working_directory_parses_borg_o
         remote_path=flexmock(),
         borgmatic_runtime_directory='/run/borgmatic',
     ) == ('/etc/path', '/etc/other')
-
-
-def test_collect_spot_check_source_paths_skips_directories():
-    flexmock(module.borgmatic.hooks.dispatch).should_receive('call_hooks').and_return(
-        {'hook1': False, 'hook2': True},
-    )
-    flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
-        flexmock(),
-    )
-    flexmock(module.borgmatic.borg.create).should_receive('make_base_create_command').with_args(
-        dry_run=True,
-        repository_path='repo',
-        config=object,
-        patterns=object,
-        local_borg_version=object,
-        global_arguments=object,
-        borgmatic_runtime_directory='/run/borgmatic',
-        local_path=object,
-        remote_path=object,
-        stream_processes=True,
-    ).and_return((('borg', 'create'), ('repo::archive',), flexmock()))
-    flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
-        flexmock(),
-    )
-    flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
-    flexmock(module.borgmatic.execute).should_receive(
-        'execute_command_and_capture_output',
-    ).and_yield(
-        'warning: stuff',
-        '- /etc/path',
-        '+ /etc/dir',
-        '? /nope',
-    )
-    flexmock(module.os.path).should_receive('isfile').with_args('/etc/path').and_return(False)
-    flexmock(module.os.path).should_receive('isfile').with_args('/etc/dir').and_return(False)
-
-    assert (
-        module.collect_spot_check_source_paths(
-            repository={'path': 'repo'},
-            config={'working_directory': '/'},
-            patterns=flexmock(),
-            local_borg_version=flexmock(),
-            global_arguments=flexmock(),
-            local_path=flexmock(),
-            remote_path=flexmock(),
-            borgmatic_runtime_directory='/run/borgmatic',
-        )
-        == ()
-    )
 
 
 def test_collect_spot_check_archive_paths_excludes_directories_and_pipes():
@@ -352,8 +380,12 @@ def test_collect_spot_check_source_paths_uses_working_directory():
         '+ bar',
         '? /nope',
     )
-    flexmock(module.os.path).should_receive('isfile').with_args('/working/dir/foo').and_return(True)
-    flexmock(module.os.path).should_receive('isfile').with_args('/working/dir/bar').and_return(True)
+    flexmock(module).should_receive('borg_parity_source_path').with_args(
+        '/working/dir/foo'
+    ).and_return(True)
+    flexmock(module).should_receive('borg_parity_source_path').with_args(
+        '/working/dir/bar'
+    ).and_return(True)
 
     assert module.collect_spot_check_source_paths(
         repository={'path': 'repo'},
@@ -399,7 +431,7 @@ def test_collect_spot_check_source_paths_deduplicates_borg_output_paths():
         '? /nope',
         '- /etc/path',
     )
-    flexmock(module.os.path).should_receive('isfile').and_return(True)
+    flexmock(module).should_receive('borg_parity_source_path').and_return(True)
 
     assert module.collect_spot_check_source_paths(
         repository={'path': 'repo'},
@@ -413,6 +445,33 @@ def test_collect_spot_check_source_paths_deduplicates_borg_output_paths():
     ) == ('/etc/path', '/etc/other')
 
 
+@pytest.mark.parametrize(
+    'status_mode,expected_result',
+    (
+        (module.stat.S_IFDIR | 0o755, False),
+        (module.stat.S_IFLNK | 0o644, False),
+        (module.stat.S_IFREG | 0o644, True),
+        (module.stat.S_IFIFO | 0o644, False),
+        (module.stat.S_IFBLK | 0o644, False),
+        (module.stat.S_IFCHR | 0o644, False),
+        (module.stat.S_IFSOCK | 0o644, False),
+    ),
+    ids=('directory', 'symlink', 'regular', 'fifo', 'block_device', 'character_device', 'socket'),
+)
+def test_hashable_source_path_only_includes_regular_file_type(status_mode, expected_result):
+    flexmock(module.os).should_receive('lstat').with_args('/path').and_return(
+        flexmock(st_mode=status_mode)
+    )
+
+    assert module.hashable_source_path('/path') is expected_result
+
+
+def test_hashable_source_path_does_not_include_missing_file():
+    flexmock(module.os).should_receive('lstat').with_args('/path').and_raise(OSError)
+
+    assert module.hashable_source_path('/path') is False
+
+
 def test_compare_spot_check_hashes_returns_paths_having_failing_hashes():
     flexmock(module.random).should_receive('SystemRandom').and_return(
         flexmock(sample=lambda population, count: population[:count]),
@@ -420,8 +479,7 @@ def test_compare_spot_check_hashes_returns_paths_having_failing_hashes():
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
         None,
     )
-    flexmock(module.os.path).should_receive('exists').and_return(True)
-    flexmock(module.os.path).should_receive('islink').and_return(False)
+    flexmock(module).should_receive('hashable_source_path').and_return(True)
     flexmock(module.borgmatic.execute).should_receive(
         'execute_command_and_capture_output',
     ).with_args(('xxh64sum', '/foo', '/bar'), working_directory=None).and_yield(
@@ -474,8 +532,7 @@ def test_compare_spot_check_hashes_handles_weird_backslashed_hashes_from_xxh64su
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
         None,
     )
-    flexmock(module.os.path).should_receive('exists').and_return(True)
-    flexmock(module.os.path).should_receive('islink').and_return(False)
+    flexmock(module).should_receive('hashable_source_path').and_return(True)
     flexmock(module.borgmatic.execute).should_receive(
         'execute_command_and_capture_output',
     ).with_args(('xxh64sum', '/foo', '/bar'), working_directory=None).and_yield(
@@ -527,8 +584,7 @@ def test_compare_spot_check_hashes_handles_incorrect_path_names_from_xxh64sum():
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
         None,
     )
-    flexmock(module.os.path).should_receive('exists').and_return(True)
-    flexmock(module.os.path).should_receive('islink').and_return(False)
+    flexmock(module).should_receive('hashable_source_path').and_return(True)
     flexmock(module.borgmatic.execute).should_receive(
         'execute_command_and_capture_output',
     ).with_args(('xxh64sum', '/foo', '/bar'), working_directory=None).and_yield(
@@ -580,8 +636,7 @@ def test_compare_spot_check_hashes_with_xxh64sum_failure_falls_back_to_individua
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
         None,
     )
-    flexmock(module.os.path).should_receive('exists').and_return(True)
-    flexmock(module.os.path).should_receive('islink').and_return(False)
+    flexmock(module).should_receive('hashable_source_path').and_return(True)
     flexmock(module.borgmatic.execute).should_receive(
         'execute_command_and_capture_output',
     ).with_args(('xxh64sum', '/foo', '/bar'), working_directory=None).and_raise(
@@ -643,8 +698,7 @@ def test_compare_spot_check_hashes_returns_relative_paths_having_failing_hashes(
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
         None,
     )
-    flexmock(module.os.path).should_receive('exists').and_return(True)
-    flexmock(module.os.path).should_receive('islink').and_return(False)
+    flexmock(module).should_receive('hashable_source_path').and_return(True)
     flexmock(module.borgmatic.execute).should_receive(
         'execute_command_and_capture_output',
     ).with_args(('xxh64sum', 'foo', 'bar'), working_directory=None).and_yield(
@@ -696,8 +750,7 @@ def test_compare_spot_check_hashes_handles_data_sample_percentage_above_100():
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
         None,
     )
-    flexmock(module.os.path).should_receive('exists').and_return(True)
-    flexmock(module.os.path).should_receive('islink').and_return(False)
+    flexmock(module).should_receive('hashable_source_path').and_return(True)
     flexmock(module.borgmatic.execute).should_receive(
         'execute_command_and_capture_output',
     ).with_args(('xxh64sum', '/foo', '/bar'), working_directory=None).and_yield(
@@ -744,8 +797,7 @@ def test_compare_spot_check_hashes_uses_xxh64sum_command_option():
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
         None,
     )
-    flexmock(module.os.path).should_receive('exists').and_return(True)
-    flexmock(module.os.path).should_receive('islink').and_return(False)
+    flexmock(module).should_receive('hashable_source_path').and_return(True)
     flexmock(module.borgmatic.execute).should_receive(
         'execute_command_and_capture_output',
     ).with_args(
@@ -794,8 +846,7 @@ def test_compare_spot_check_hashes_considers_path_missing_from_archive_as_not_ma
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
         None,
     )
-    flexmock(module.os.path).should_receive('exists').and_return(True)
-    flexmock(module.os.path).should_receive('islink').and_return(False)
+    flexmock(module).should_receive('hashable_source_path').and_return(True)
     flexmock(module.borgmatic.execute).should_receive(
         'execute_command_and_capture_output',
     ).with_args(('xxh64sum', '/foo', '/bar'), working_directory=None).and_yield(
@@ -842,8 +893,7 @@ def test_compare_spot_check_hashes_skips_hardlink_path_in_archive():
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
         None,
     )
-    flexmock(module.os.path).should_receive('exists').and_return(True)
-    flexmock(module.os.path).should_receive('islink').and_return(False)
+    flexmock(module).should_receive('hashable_source_path').and_return(True)
     flexmock(module.borgmatic.execute).should_receive(
         'execute_command_and_capture_output',
     ).with_args(('xxh64sum', '/foo', '/bar', '/hard/./link'), working_directory=None).and_yield(
@@ -891,9 +941,8 @@ def test_compare_spot_check_hashes_considers_symlink_path_as_not_matching():
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
         None,
     )
-    flexmock(module.os.path).should_receive('exists').and_return(True)
-    flexmock(module.os.path).should_receive('islink').with_args('/foo').and_return(False)
-    flexmock(module.os.path).should_receive('islink').with_args('/bar').and_return(True)
+    flexmock(module).should_receive('hashable_source_path').with_args('/foo').and_return(True)
+    flexmock(module).should_receive('hashable_source_path').with_args('/bar').and_return(False)
     flexmock(module.borgmatic.execute).should_receive(
         'execute_command_and_capture_output',
     ).with_args(('xxh64sum', '/foo'), working_directory=None).and_yield('hash1  /foo')
@@ -938,9 +987,8 @@ def test_compare_spot_check_hashes_considers_borg_2_symlink_path_as_not_matching
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
         None,
     )
-    flexmock(module.os.path).should_receive('exists').and_return(True)
-    flexmock(module.os.path).should_receive('islink').with_args('/foo').and_return(False)
-    flexmock(module.os.path).should_receive('islink').with_args('/bar').and_return(True)
+    flexmock(module).should_receive('hashable_source_path').with_args('/foo').and_return(True)
+    flexmock(module).should_receive('hashable_source_path').with_args('/bar').and_return(False)
     flexmock(module.borgmatic.execute).should_receive(
         'execute_command_and_capture_output',
     ).with_args(('xxh64sum', '/foo'), working_directory=None).and_yield('hash1  /foo')
@@ -985,9 +1033,8 @@ def test_compare_spot_check_hashes_considers_non_existent_path_as_not_matching()
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
         None,
     )
-    flexmock(module.os.path).should_receive('exists').with_args('/foo').and_return(True)
-    flexmock(module.os.path).should_receive('exists').with_args('/bar').and_return(False)
-    flexmock(module.os.path).should_receive('islink').and_return(False)
+    flexmock(module).should_receive('hashable_source_path').with_args('/foo').and_return(True)
+    flexmock(module).should_receive('hashable_source_path').with_args('/bar').and_return(False)
     flexmock(module.borgmatic.execute).should_receive(
         'execute_command_and_capture_output',
     ).with_args(('xxh64sum', '/foo'), working_directory=None).and_yield('hash1  /foo')
@@ -1033,8 +1080,7 @@ def test_compare_spot_check_hashes_with_too_many_paths_feeds_them_to_commands_in
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
         None,
     )
-    flexmock(module.os.path).should_receive('exists').and_return(True)
-    flexmock(module.os.path).should_receive('islink').and_return(False)
+    flexmock(module).should_receive('hashable_source_path').and_return(True)
     flexmock(module.borgmatic.execute).should_receive(
         'execute_command_and_capture_output',
     ).with_args(('xxh64sum', '/foo', '/bar'), working_directory=None).and_yield(
@@ -1095,9 +1141,12 @@ def test_compare_spot_check_hashes_uses_working_directory_to_access_source_paths
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
         '/working/dir',
     )
-    flexmock(module.os.path).should_receive('exists').with_args('/working/dir/foo').and_return(True)
-    flexmock(module.os.path).should_receive('exists').with_args('/working/dir/bar').and_return(True)
-    flexmock(module.os.path).should_receive('islink').and_return(False)
+    flexmock(module).should_receive('hashable_source_path').with_args(
+        '/working/dir/foo'
+    ).and_return(True)
+    flexmock(module).should_receive('hashable_source_path').with_args(
+        '/working/dir/bar'
+    ).and_return(True)
     flexmock(module.borgmatic.execute).should_receive(
         'execute_command_and_capture_output',
     ).with_args(('xxh64sum', 'foo', 'bar'), working_directory='/working/dir').and_yield(
@@ -1150,8 +1199,7 @@ def test_compare_spot_check_hashes_with_slashdot_hack_returns_paths_having_faili
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
         None,
     )
-    flexmock(module.os.path).should_receive('exists').and_return(True)
-    flexmock(module.os.path).should_receive('islink').and_return(False)
+    flexmock(module).should_receive('hashable_source_path').and_return(True)
     flexmock(module.borgmatic.execute).should_receive(
         'execute_command_and_capture_output',
     ).with_args(('xxh64sum', '/base/./foo', '/base/./bar'), working_directory=None).and_yield(

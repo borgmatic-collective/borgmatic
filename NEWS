@@ -1,3 +1,8 @@
+2.2.2.dev0
+ * #1397: Fix the "spot" check to consider broken symlinks and symlinks to directories when
+   comparing file counts against the latest archive. As a side effect, block/character devices no
+   longer pass the check when the "read_special" option is set.
+
 2.2.1
  * #1365: Add support for setting monitoring hook options under each repository, making those hooks
    repository-specific. See the documentation for more information:
