@@ -2,6 +2,8 @@
  * #1397: Fix the "spot" check to consider broken symlinks and symlinks to directories when
    comparing file counts against the latest archive. As a side effect, block/character devices no
    longer pass the check when the "read_special" option is set.
+ * #1399: Fix a regression in which the "retries" option re-ran actions even when they succeeded,
+   not just when they failed.
 
 2.2.1
  * #1365: Add support for setting monitoring hook options under each repository, making those hooks

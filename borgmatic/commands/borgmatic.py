@@ -285,6 +285,9 @@ def run_repository(*, arguments, config_filename, config, config_paths, reposito
                     )
 
                     last_error = error
+                else:
+                    # Running actions was successful, so there's no need to retry.
+                    break
 
             # If retries are exhausted, raise any error from the last retry.
             if last_error is not None:

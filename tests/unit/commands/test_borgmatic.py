@@ -624,7 +624,7 @@ def test_run_repository_with_one_retry_exhausts_retry_and_errors():
     ).and_return(config)
     flexmock(module).should_receive('Monitoring_hooks').and_return(flexmock())
     flexmock(module.borg_version).should_receive('local_borg_version').and_return('3.0')
-    flexmock(module).should_receive('run_actions').and_raise(OSError)
+    flexmock(module).should_receive('run_actions').and_raise(OSError).twice()
     flexmock(module).should_receive('log_error_records').with_args(
         'Error running actions for repository',
         OSError,
@@ -650,10 +650,10 @@ def test_run_repository_with_one_retry_exhausts_retry_and_errors():
         )
 
 
-def test_run_repository_with_one_retry_without_error_succeeds():
+def test_run_repository_with_two_retries_and_error_then_success_succeeds():
     config = {
         'repositories': [{'path': 'foo'}],
-        'retries': 1,
+        'retries': 2,
     }
     flexmock(module).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module.borgmatic.config.load).should_receive(
@@ -663,7 +663,7 @@ def test_run_repository_with_one_retry_without_error_succeeds():
     flexmock(module.borg_version).should_receive('local_borg_version').and_return('3.0')
     flexmock(module).should_receive('run_actions').and_raise(OSError).and_return(
         results := (flexmock(),)
-    )
+    ).twice()
     flexmock(module).should_receive('log_error_records').with_args(
         'Error running actions for repository',
         OSError,
@@ -671,11 +671,40 @@ def test_run_repository_with_one_retry_without_error_succeeds():
         log_command_error_output=True,
     ).and_return([flexmock()])
     flexmock(module.time).should_receive('sleep').never()
-    flexmock(module.command).should_receive('considered_soft_failure').and_return(False)
     flexmock(module).should_receive('log_error_records').with_args(
         'Error running actions for repository',
         OSError,
     ).and_return([flexmock()]).never()
+
+    assert (
+        tuple(
+            module.run_repository(
+                arguments={'global': flexmock()},
+                config_filename='test.yaml',
+                config=config,
+                config_paths=flexmock(),
+                repository={'path': 'test.borg'},
+            )
+        )
+        == results
+    )
+
+
+def test_run_repository_with_two_retries_and_success_does_not_retry():
+    config = {
+        'repositories': [{'path': 'foo'}],
+        'retries': 2,
+    }
+    flexmock(module).should_receive('Log_prefix').and_return(flexmock())
+    flexmock(module.borgmatic.config.load).should_receive(
+        'merge_repository_configuration'
+    ).and_return(config)
+    flexmock(module).should_receive('Monitoring_hooks').and_return(flexmock())
+    flexmock(module.borg_version).should_receive('local_borg_version').and_return('3.0')
+    flexmock(module).should_receive('run_actions').and_return(results := (flexmock(),)).once()
+    flexmock(module).should_receive('log_error_records').never()
+    flexmock(module.time).should_receive('sleep').never()
+    flexmock(module.command).should_receive('considered_soft_failure').never()
 
     assert (
         tuple(
