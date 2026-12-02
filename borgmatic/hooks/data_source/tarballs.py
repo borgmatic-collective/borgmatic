@@ -13,6 +13,7 @@ import borgmatic.borg.pattern
 import borgmatic.config.paths
 import borgmatic.execute
 import borgmatic.hooks.data_source.config
+import borgmatic.hooks.data_source.limits
 import borgmatic.logger
 from borgmatic.hooks.data_source import dump
 
@@ -229,7 +230,7 @@ def dump_data_sources(
     dumps_metadata = []
 
     logger.info(f'Extracting tarballs{dry_run_label}')
-    dump.raise_number_of_files_resource_limit()
+    borgmatic.hooks.data_source.limits.raise_number_of_files_resource_limit()
 
     if not tarballs:
         logger.warning('No tarballs are configured to extract')

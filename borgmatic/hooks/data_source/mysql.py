@@ -7,6 +7,7 @@ import borgmatic.borg.pattern
 import borgmatic.config.paths
 import borgmatic.hooks.credential.parse
 import borgmatic.hooks.data_source.config
+import borgmatic.hooks.data_source.limits
 import borgmatic.hooks.data_source.mariadb
 from borgmatic.execute import (
     execute_command,
@@ -224,7 +225,7 @@ def dump_data_sources(
     dumps_metadata = []
 
     logger.info(f'Dumping MySQL databases{dry_run_label}')
-    dump.raise_number_of_files_resource_limit()
+    borgmatic.hooks.data_source.limits.raise_number_of_files_resource_limit()
     dump_path = make_dump_path(borgmatic_runtime_directory)
 
     for database in databases:

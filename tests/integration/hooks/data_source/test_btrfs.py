@@ -24,16 +24,30 @@ def test_dump_data_sources_snapshots_each_subvolume_and_updates_patterns():
             module.Subvolume('/mnt/subvol2', contained_patterns=(Pattern('/mnt/subvol2'),)),
         ),
     )
+    flexmock(module).should_receive('make_snapshot_base_path').with_args('/mnt/subvol1').and_return(
+        (
+            module.Opened_directory('/proc/self/fd/4', 4),
+            module.Opened_directory('/proc/self/fd/3', 3),
+        ),
+    )
+    flexmock(module).should_receive('make_snapshot_base_path').with_args('/mnt/subvol2').and_return(
+        (
+            module.Opened_directory('/proc/self/fd/6', 6),
+            module.Opened_directory('/proc/self/fd/5', 5),
+        ),
+    )
     flexmock(module).should_receive('snapshot_subvolume').with_args(
         'btrfs',
-        '/mnt/subvol1',
-        '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
+        '/proc/self/fd/3',
+        '/proc/self/fd/4/mnt/subvol1',
     ).once()
     flexmock(module).should_receive('snapshot_subvolume').with_args(
         'btrfs',
-        '/mnt/subvol2',
-        '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',
+        '/proc/self/fd/5',
+        '/proc/self/fd/6/mnt/subvol2',
     ).once()
+    flexmock(module.os).should_receive('rmdir')
+    flexmock(module.os).should_receive('close')
 
     assert (
         module.dump_data_sources(
@@ -49,19 +63,19 @@ def test_dump_data_sources_snapshots_each_subvolume_and_updates_patterns():
 
     assert patterns == [
         Pattern(
-            '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2/.borgmatic-snapshot',
+            '/proc/self/fd/6/mnt/subvol2/.borgmatic-snapshot',
             Pattern_type.NO_RECURSE,
             Pattern_style.FNMATCH,
         ),
         Pattern(
-            '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1/.borgmatic-snapshot',
+            '/proc/self/fd/4/mnt/subvol1/.borgmatic-snapshot',
             Pattern_type.NO_RECURSE,
             Pattern_style.FNMATCH,
         ),
         Pattern('/foo'),
-        Pattern('/mnt/subvol1/.borgmatic-snapshot/./mnt/subvol1'),
-        Pattern('/mnt/subvol1/.borgmatic-snapshot/./mnt/subvol1/.cache', Pattern_type.EXCLUDE),
-        Pattern('/mnt/subvol2/.borgmatic-snapshot/./mnt/subvol2'),
+        Pattern('/proc/self/fd/4/./mnt/subvol1'),
+        Pattern('/proc/self/fd/4/./mnt/subvol1/.cache', Pattern_type.EXCLUDE),
+        Pattern('/proc/self/fd/6/./mnt/subvol2'),
     ]
     assert config == {
         'btrfs': {},

@@ -6,6 +6,7 @@ import shlex
 import borgmatic.borg.pattern
 import borgmatic.config.paths
 import borgmatic.hooks.data_source.config
+import borgmatic.hooks.data_source.limits
 from borgmatic.execute import execute_command, execute_command_with_processes
 from borgmatic.hooks.data_source import dump
 
@@ -54,7 +55,7 @@ def dump_data_sources(
     dumps_metadata = []
 
     logger.info(f'Dumping SQLite databases{dry_run_label}')
-    dump.raise_number_of_files_resource_limit()
+    borgmatic.hooks.data_source.limits.raise_number_of_files_resource_limit()
 
     for database in databases:
         database_path = database['path']

@@ -360,78 +360,261 @@ def test_get_subvolumes_skips_non_config_patterns():
     )
 
 
-@pytest.mark.parametrize(
-    'subvolume_path,expected_snapshot_path',
-    (
-        ('/foo/bar', '/foo/bar/.borgmatic-snapshot/foo/bar'),
-        ('/', '/.borgmatic-snapshot'),
-    ),
-)
-def test_make_snapshot_path_includes_stripped_subvolume_path(
-    subvolume_path,
-    expected_snapshot_path,
-):
-    assert module.make_snapshot_path(subvolume_path) == expected_snapshot_path
+def test_make_snapshot_base_path_returns_proc_based_path_with_file_descriptor():
+    flexmock(module.os).should_receive('open').with_args('/foo/bar', object).and_return(
+        subvolume_file_descriptor := 3
+    )
+    flexmock(module.os).should_receive('set_inheritable').with_args(subvolume_file_descriptor, True)
+    flexmock(module.os).should_receive('mkdir').with_args(
+        '.borgmatic-snapshot', mode=object, dir_fd=subvolume_file_descriptor
+    )
+    flexmock(module.os).should_receive('open').with_args(
+        '.borgmatic-snapshot',
+        object,
+        dir_fd=3,
+    ).and_return(base_file_descriptor := 4)
+    flexmock(module.os).should_receive('set_inheritable').with_args(base_file_descriptor, True)
+    flexmock(module.os).should_receive('chmod').with_args('/proc/self/fd/4', mode=0o700)
+    base_status = flexmock(st_mode=flexmock(), st_uid=1000)
+    flexmock(module.os).should_call('fstat')
+    flexmock(module.os).should_receive('fstat').with_args(base_file_descriptor).and_return(
+        base_status
+    )
+    flexmock(module.stat).should_receive('S_ISDIR').and_return(True)
+    flexmock(module.os).should_receive('geteuid').and_return(1000)
+    flexmock(module.stat).should_receive('S_IMODE').and_return(0o700)
+
+    assert module.make_snapshot_base_path('/foo/bar') == (
+        module.Opened_directory('/proc/self/fd/4', base_file_descriptor),
+        module.Opened_directory('/proc/self/fd/3', subvolume_file_descriptor),
+    )
+
+
+def test_make_snapshot_base_path_passes_through_mkdir_file_exists_error():
+    flexmock(module.os).should_receive('open').with_args('/foo/bar', object).and_return(
+        subvolume_file_descriptor := 3
+    )
+    flexmock(module.os).should_receive('set_inheritable').with_args(subvolume_file_descriptor, True)
+    flexmock(module.os).should_receive('mkdir').with_args(
+        '.borgmatic-snapshot', mode=object, dir_fd=subvolume_file_descriptor
+    ).and_raise(FileExistsError)
+    flexmock(module.os).should_receive('open').with_args(
+        '.borgmatic-snapshot',
+        object,
+        dir_fd=3,
+    ).never()
+    flexmock(module.os).should_receive('close').with_args(subvolume_file_descriptor).once()
+
+    with pytest.raises(FileExistsError):
+        module.make_snapshot_base_path('/foo/bar')
+
+
+def test_make_snapshot_base_path_with_already_exists_skips_mkdir_and_chmod():
+    flexmock(module.os).should_receive('open').with_args('/foo/bar', object).and_return(
+        subvolume_file_descriptor := 3
+    )
+    flexmock(module.os).should_receive('set_inheritable').with_args(subvolume_file_descriptor, True)
+    flexmock(module.os).should_receive('mkdir').never()
+    flexmock(module.os).should_receive('open').with_args(
+        '.borgmatic-snapshot',
+        object,
+        dir_fd=3,
+    ).and_return(base_file_descriptor := 4)
+    flexmock(module.os).should_receive('set_inheritable').with_args(base_file_descriptor, True)
+    flexmock(module.os).should_receive('chmod').never()
+    base_status = flexmock(st_mode=flexmock(), st_uid=1000)
+    flexmock(module.os).should_call('fstat')
+    flexmock(module.os).should_receive('fstat').with_args(base_file_descriptor).and_return(
+        base_status
+    )
+    flexmock(module.stat).should_receive('S_ISDIR').and_return(True)
+    flexmock(module.os).should_receive('geteuid').and_return(1000)
+    flexmock(module.stat).should_receive('S_IMODE').and_return(0o700)
+
+    assert module.make_snapshot_base_path('/foo/bar', already_exists=True) == (
+        module.Opened_directory('/proc/self/fd/4', base_file_descriptor),
+        module.Opened_directory('/proc/self/fd/3', subvolume_file_descriptor),
+    )
+
+
+def test_make_snapshot_base_path_with_already_exists_passes_through_open_file_not_found_error():
+    flexmock(module.os).should_receive('open').with_args('/foo/bar', object).and_return(
+        subvolume_file_descriptor := 3
+    )
+    flexmock(module.os).should_receive('set_inheritable').with_args(subvolume_file_descriptor, True)
+    flexmock(module.os).should_receive('mkdir').never()
+    flexmock(module.os).should_receive('open').with_args(
+        '.borgmatic-snapshot',
+        object,
+        dir_fd=3,
+    ).and_raise(FileNotFoundError)
+    flexmock(module.os).should_receive('close').with_args(subvolume_file_descriptor).once()
+
+    with pytest.raises(FileNotFoundError):
+        assert module.make_snapshot_base_path('/foo/bar', already_exists=True)
+
+
+def test_make_snapshot_base_path_with_non_directory_base_path_raises():
+    flexmock(module.os).should_receive('open').with_args('/foo/bar', object).and_return(
+        subvolume_file_descriptor := 3
+    )
+    flexmock(module.os).should_receive('set_inheritable').with_args(subvolume_file_descriptor, True)
+    flexmock(module.os).should_receive('mkdir').with_args(
+        '.borgmatic-snapshot', mode=object, dir_fd=subvolume_file_descriptor
+    )
+    flexmock(module.os).should_receive('open').with_args(
+        '.borgmatic-snapshot',
+        object,
+        dir_fd=3,
+    ).and_return(base_file_descriptor := 4)
+    flexmock(module.os).should_receive('set_inheritable').with_args(base_file_descriptor, True)
+    flexmock(module.os).should_receive('chmod').with_args('/proc/self/fd/4', mode=0o700)
+    base_status = flexmock(st_mode=flexmock(), st_uid=1000)
+    flexmock(module.os).should_call('fstat')
+    flexmock(module.os).should_receive('fstat').with_args(base_file_descriptor).and_return(
+        base_status
+    )
+    flexmock(module.stat).should_receive('S_ISDIR').and_return(False)
+    flexmock(module.os).should_receive('geteuid').never()
+    flexmock(module.stat).should_receive('S_IMODE').never()
+    flexmock(module.os).should_receive('close').with_args(base_file_descriptor).once()
+    flexmock(module.os).should_receive('close').with_args(subvolume_file_descriptor).once()
+
+    with pytest.raises(ValueError):
+        assert module.make_snapshot_base_path('/foo/bar')
+
+
+def test_make_snapshot_base_path_with_non_matching_base_path_owner_raises():
+    flexmock(module.os).should_receive('open').with_args('/foo/bar', object).and_return(
+        subvolume_file_descriptor := 3
+    )
+    flexmock(module.os).should_receive('set_inheritable').with_args(subvolume_file_descriptor, True)
+    flexmock(module.os).should_receive('mkdir').with_args(
+        '.borgmatic-snapshot', mode=object, dir_fd=subvolume_file_descriptor
+    )
+    flexmock(module.os).should_receive('open').with_args(
+        '.borgmatic-snapshot',
+        object,
+        dir_fd=3,
+    ).and_return(base_file_descriptor := 4)
+    flexmock(module.os).should_receive('set_inheritable').with_args(base_file_descriptor, True)
+    flexmock(module.os).should_receive('chmod').with_args('/proc/self/fd/4', mode=0o700)
+    base_status = flexmock(st_mode=flexmock(), st_uid=1000)
+    flexmock(module.os).should_call('fstat')
+    flexmock(module.os).should_receive('fstat').with_args(base_file_descriptor).and_return(
+        base_status
+    )
+    flexmock(module.stat).should_receive('S_ISDIR').and_return(True)
+    flexmock(module.os).should_receive('geteuid').and_return(0)
+    flexmock(module.stat).should_receive('S_IMODE').never()
+    flexmock(module.os).should_receive('close').with_args(base_file_descriptor).once()
+    flexmock(module.os).should_receive('close').with_args(subvolume_file_descriptor).once()
+
+    with pytest.raises(ValueError):
+        assert module.make_snapshot_base_path('/foo/bar')
+
+
+def test_make_snapshot_base_path_with_non_matching_base_path_mode_raises():
+    flexmock(module.os).should_receive('open').with_args('/foo/bar', object).and_return(
+        subvolume_file_descriptor := 3
+    )
+    flexmock(module.os).should_receive('set_inheritable').with_args(subvolume_file_descriptor, True)
+    flexmock(module.os).should_receive('mkdir').with_args(
+        '.borgmatic-snapshot', mode=object, dir_fd=subvolume_file_descriptor
+    )
+    flexmock(module.os).should_receive('open').with_args(
+        '.borgmatic-snapshot',
+        object,
+        dir_fd=3,
+    ).and_return(base_file_descriptor := 4)
+    flexmock(module.os).should_receive('set_inheritable').with_args(base_file_descriptor, True)
+    flexmock(module.os).should_receive('chmod').with_args('/proc/self/fd/4', mode=0o700)
+    base_status = flexmock(st_mode=flexmock(), st_uid=1000)
+    flexmock(module.os).should_call('fstat')
+    flexmock(module.os).should_receive('fstat').with_args(base_file_descriptor).and_return(
+        base_status
+    )
+    flexmock(module.stat).should_receive('S_ISDIR').and_return(True)
+    flexmock(module.os).should_receive('geteuid').and_return(1000)
+    flexmock(module.stat).should_receive('S_IMODE').and_return(0o777)
+    flexmock(module.os).should_receive('close').with_args(base_file_descriptor).once()
+    flexmock(module.os).should_receive('close').with_args(subvolume_file_descriptor).once()
+
+    with pytest.raises(ValueError):
+        assert module.make_snapshot_base_path('/foo/bar')
 
 
 @pytest.mark.parametrize(
-    'subvolume_path,pattern,working_directory,expected_pattern',
+    'snapshot_base_path,pattern,working_directory,expected_pattern',
     (
         (
-            '/foo/bar',
+            '/proc/self/fd/3',
             Pattern('/foo/bar/baz'),
             None,
-            Pattern('/foo/bar/.borgmatic-snapshot/./foo/bar/baz'),
+            Pattern('/proc/self/fd/3/./foo/bar/baz'),
         ),
-        ('/foo/bar', Pattern('/foo/bar'), None, Pattern('/foo/bar/.borgmatic-snapshot/./foo/bar')),
+        ('/proc/self/fd/3', Pattern('/foo/bar'), None, Pattern('/proc/self/fd/3/./foo/bar')),
         (
-            '/foo/bar',
+            '/proc/self/fd/3',
             Pattern('^/foo/bar', Pattern_type.INCLUDE, Pattern_style.REGULAR_EXPRESSION),
             None,
             Pattern(
-                '^/foo/bar/.borgmatic-snapshot/./foo/bar',
+                '^/proc/self/fd/3/./foo/bar',
                 Pattern_type.INCLUDE,
                 Pattern_style.REGULAR_EXPRESSION,
             ),
         ),
         (
-            '/foo/bar',
+            '/proc/self/fd/3',
             Pattern('/foo/bar', Pattern_type.INCLUDE, Pattern_style.REGULAR_EXPRESSION),
             None,
             Pattern(
-                '/foo/bar/.borgmatic-snapshot/./foo/bar',
+                '/proc/self/fd/3/./foo/bar',
                 Pattern_type.INCLUDE,
                 Pattern_style.REGULAR_EXPRESSION,
             ),
         ),
-        ('/', Pattern('/foo'), None, Pattern('/.borgmatic-snapshot/./foo')),
-        ('/', Pattern('/'), None, Pattern('/.borgmatic-snapshot/./')),
+        ('/proc/self/fd/3/root', Pattern('/foo'), None, Pattern('/proc/self/fd/3/root/./foo')),
+        ('/proc/self/fd/3/root', Pattern('/'), None, Pattern('/proc/self/fd/3/root/./')),
         (
-            '/foo/bar',
+            '/proc/self/fd/3',
             Pattern('/foo/bar/./baz'),
             None,
-            Pattern('/foo/bar/.borgmatic-snapshot/foo/bar/./baz'),
+            Pattern('/proc/self/fd/3/foo/bar/./baz'),
         ),
-        ('/', Pattern('/./'), None, Pattern('/.borgmatic-snapshot/./')),
-        ('/', Pattern('./'), None, Pattern('/.borgmatic-snapshot/./')),
-        ('/', Pattern('foo'), '/mnt', Pattern('/.borgmatic-snapshot/mnt/./foo')),
-        ('/', Pattern('/foo/bar'), '/mnt', Pattern('/.borgmatic-snapshot/./foo/bar')),
-        ('/', Pattern('/mnt/bar'), '/mnt', Pattern('/.borgmatic-snapshot/./mnt/bar')),
+        ('/proc/self/fd/3/root', Pattern('/./'), None, Pattern('/proc/self/fd/3/root/./')),
+        ('/proc/self/fd/3/root', Pattern('./'), None, Pattern('/proc/self/fd/3/root/./')),
+        ('/proc/self/fd/3/root', Pattern('foo'), '/mnt', Pattern('/proc/self/fd/3/root/mnt/./foo')),
+        (
+            '/proc/self/fd/3/root',
+            Pattern('/foo/bar'),
+            '/mnt',
+            Pattern('/proc/self/fd/3/root/./foo/bar'),
+        ),
+        (
+            '/proc/self/fd/3/root',
+            Pattern('/mnt/bar'),
+            '/mnt',
+            Pattern('/proc/self/fd/3/root/./mnt/bar'),
+        ),
     ),
 )
 def test_make_borg_snapshot_pattern_includes_slashdot_hack_and_stripped_pattern_path(
-    subvolume_path,
+    snapshot_base_path,
     pattern,
     working_directory,
     expected_pattern,
 ):
     assert (
-        module.make_borg_snapshot_pattern(subvolume_path, pattern, working_directory)
+        module.make_borg_snapshot_pattern(snapshot_base_path, pattern, working_directory)
         == expected_pattern
     )
 
 
 def test_dump_data_sources_snapshots_each_subvolume_and_replaces_patterns():
+    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
+        'raise_number_of_files_resource_limit'
+    )
     patterns = [Pattern('/foo'), Pattern('/mnt/subvol1'), Pattern('/mnt/subvol2')]
     config = {'btrfs': {}}
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
@@ -441,55 +624,62 @@ def test_dump_data_sources_snapshots_each_subvolume_and_replaces_patterns():
             module.Subvolume('/mnt/subvol2', contained_patterns=(Pattern('/mnt/subvol2'),)),
         ),
     )
-    flexmock(module).should_receive('make_snapshot_path').with_args('/mnt/subvol1').and_return(
-        '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
+    flexmock(module).should_receive('make_snapshot_base_path').with_args('/mnt/subvol1').and_return(
+        (
+            module.Opened_directory('/proc/self/fd/4', 4),
+            module.Opened_directory('/proc/self/fd/3', 3),
+        ),
     )
-    flexmock(module).should_receive('make_snapshot_path').with_args('/mnt/subvol2').and_return(
-        '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',
+    flexmock(module).should_receive('make_snapshot_base_path').with_args('/mnt/subvol2').and_return(
+        (
+            module.Opened_directory('/proc/self/fd/6', 6),
+            module.Opened_directory('/proc/self/fd/5', 5),
+        ),
     )
     flexmock(module).should_receive('snapshot_subvolume').with_args(
         'btrfs',
-        '/mnt/subvol1',
-        '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
+        '/proc/self/fd/3',
+        '/proc/self/fd/4/mnt/subvol1',
     ).once()
     flexmock(module).should_receive('snapshot_subvolume').with_args(
         'btrfs',
-        '/mnt/subvol2',
-        '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',
+        '/proc/self/fd/5',
+        '/proc/self/fd/6/mnt/subvol2',
     ).once()
+    flexmock(module.os).should_receive('close')
     flexmock(module).should_receive('make_snapshot_exclude_pattern').with_args(
-        '/mnt/subvol1',
+        '/proc/self/fd/4/mnt/subvol1',
     ).and_return(
         Pattern(
-            '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1/.borgmatic-snapshot',
+            '/proc/self/fd/4/mnt/subvol1/.borgmatic-snapshot',
             Pattern_type.NO_RECURSE,
             Pattern_style.FNMATCH,
         ),
     )
     flexmock(module).should_receive('make_snapshot_exclude_pattern').with_args(
-        '/mnt/subvol2',
+        '/proc/self/fd/6/mnt/subvol2',
     ).and_return(
         Pattern(
-            '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2/.borgmatic-snapshot',
+            '/proc/self/fd/6/mnt/subvol2/.borgmatic-snapshot',
             Pattern_type.NO_RECURSE,
             Pattern_style.FNMATCH,
         ),
     )
     flexmock(module).should_receive('make_borg_snapshot_pattern').with_args(
-        '/mnt/subvol1',
+        '/proc/self/fd/4',
         object,
         working_directory=None,
-    ).and_return(Pattern('/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1'))
+    ).and_return(Pattern('/proc/self/fd/4/mnt/subvol1'))
     flexmock(module).should_receive('make_borg_snapshot_pattern').with_args(
-        '/mnt/subvol2',
+        '/proc/self/fd/6',
         object,
         working_directory=None,
-    ).and_return(Pattern('/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2'))
+    ).and_return(Pattern('/proc/self/fd/6/mnt/subvol2'))
     flexmock(module.borgmatic.hooks.data_source.config).should_receive('replace_pattern').with_args(
         object,
         Pattern('/mnt/subvol1'),
         module.borgmatic.borg.pattern.Pattern(
-            '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
+            '/proc/self/fd/4/mnt/subvol1',
             source=module.borgmatic.borg.pattern.Pattern_source.HOOK,
         ),
     ).once()
@@ -497,14 +687,14 @@ def test_dump_data_sources_snapshots_each_subvolume_and_replaces_patterns():
         object,
         Pattern('/mnt/subvol2'),
         module.borgmatic.borg.pattern.Pattern(
-            '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',
+            '/proc/self/fd/6/mnt/subvol2',
             source=module.borgmatic.borg.pattern.Pattern_source.HOOK,
         ),
     ).once()
     flexmock(module.borgmatic.hooks.data_source.config).should_receive('inject_pattern').with_args(
         object,
         module.borgmatic.borg.pattern.Pattern(
-            '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1/.borgmatic-snapshot',
+            '/proc/self/fd/4/mnt/subvol1/.borgmatic-snapshot',
             Pattern_type.NO_RECURSE,
             Pattern_style.FNMATCH,
         ),
@@ -512,7 +702,77 @@ def test_dump_data_sources_snapshots_each_subvolume_and_replaces_patterns():
     flexmock(module.borgmatic.hooks.data_source.config).should_receive('inject_pattern').with_args(
         object,
         module.borgmatic.borg.pattern.Pattern(
-            '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2/.borgmatic-snapshot',
+            '/proc/self/fd/6/mnt/subvol2/.borgmatic-snapshot',
+            Pattern_type.NO_RECURSE,
+            Pattern_style.FNMATCH,
+        ),
+    ).once()
+
+    assert (
+        module.dump_data_sources(
+            hook_config=config['btrfs'],
+            config=config,
+            config_paths=('test.yaml',),
+            borgmatic_runtime_directory='/run/borgmatic',
+            patterns=patterns,
+            dry_run=False,
+        )
+        == []
+    )
+
+    assert config == {
+        'btrfs': {},
+    }
+
+
+def test_dump_data_sources_with_root_subvolume_special_cases_its_snapshot_path():
+    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
+        'raise_number_of_files_resource_limit'
+    )
+    patterns = [Pattern('/foo'), Pattern('/')]
+    config = {'btrfs': {}}
+    flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
+    flexmock(module).should_receive('get_subvolumes').and_return(
+        (module.Subvolume('/', contained_patterns=(Pattern('/mnt/subvol1'),)),),
+    )
+    flexmock(module).should_receive('make_snapshot_base_path').with_args('/').and_return(
+        (
+            module.Opened_directory('/proc/self/fd/4', 4),
+            module.Opened_directory('/proc/self/fd/3', 3),
+        ),
+    )
+    flexmock(module).should_receive('snapshot_subvolume').with_args(
+        'btrfs',
+        '/proc/self/fd/3',
+        '/proc/self/fd/4/root',
+    ).once()
+    flexmock(module.os).should_receive('close')
+    flexmock(module).should_receive('make_snapshot_exclude_pattern').with_args(
+        '/proc/self/fd/4/root',
+    ).and_return(
+        Pattern(
+            '/proc/self/fd/4/root/.borgmatic-snapshot',
+            Pattern_type.NO_RECURSE,
+            Pattern_style.FNMATCH,
+        ),
+    )
+    flexmock(module).should_receive('make_borg_snapshot_pattern').with_args(
+        '/proc/self/fd/4',
+        object,
+        working_directory=None,
+    ).and_return(Pattern('/proc/self/fd/4/root'))
+    flexmock(module.borgmatic.hooks.data_source.config).should_receive('replace_pattern').with_args(
+        object,
+        Pattern('/mnt/subvol1'),
+        module.borgmatic.borg.pattern.Pattern(
+            '/proc/self/fd/4/root',
+            source=module.borgmatic.borg.pattern.Pattern_source.HOOK,
+        ),
+    ).once()
+    flexmock(module.borgmatic.hooks.data_source.config).should_receive('inject_pattern').with_args(
+        object,
+        module.borgmatic.borg.pattern.Pattern(
+            '/proc/self/fd/4/root/.borgmatic-snapshot',
             Pattern_type.NO_RECURSE,
             Pattern_style.FNMATCH,
         ),
@@ -536,46 +796,53 @@ def test_dump_data_sources_snapshots_each_subvolume_and_replaces_patterns():
 
 
 def test_dump_data_sources_uses_custom_btrfs_command_in_commands():
+    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
+        'raise_number_of_files_resource_limit'
+    )
     patterns = [Pattern('/foo'), Pattern('/mnt/subvol1')]
     config = {'btrfs': {'btrfs_command': '/usr/local/bin/btrfs'}}
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('get_subvolumes').and_return(
         (module.Subvolume('/mnt/subvol1', contained_patterns=(Pattern('/mnt/subvol1'),)),),
     )
-    flexmock(module).should_receive('make_snapshot_path').with_args('/mnt/subvol1').and_return(
-        '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
+    flexmock(module).should_receive('make_snapshot_base_path').with_args('/mnt/subvol1').and_return(
+        (
+            module.Opened_directory('/proc/self/fd/4', 4),
+            module.Opened_directory('/proc/self/fd/3', 3),
+        ),
     )
     flexmock(module).should_receive('snapshot_subvolume').with_args(
         '/usr/local/bin/btrfs',
-        '/mnt/subvol1',
-        '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
+        '/proc/self/fd/3',
+        '/proc/self/fd/4/mnt/subvol1',
     ).once()
+    flexmock(module.os).should_receive('close')
     flexmock(module).should_receive('make_snapshot_exclude_pattern').with_args(
-        '/mnt/subvol1',
+        '/proc/self/fd/4/mnt/subvol1',
     ).and_return(
         Pattern(
-            '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1/.borgmatic-snapshot',
+            '/proc/self/fd/4/mnt/subvol1/.borgmatic-snapshot',
             Pattern_type.NO_RECURSE,
             Pattern_style.FNMATCH,
         ),
     )
     flexmock(module).should_receive('make_borg_snapshot_pattern').with_args(
-        '/mnt/subvol1',
+        '/proc/self/fd/4',
         object,
         working_directory=None,
-    ).and_return(Pattern('/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1'))
+    ).and_return(Pattern('/proc/self/fd/4/mnt/subvol1'))
     flexmock(module.borgmatic.hooks.data_source.config).should_receive('replace_pattern').with_args(
         object,
         Pattern('/mnt/subvol1'),
         module.borgmatic.borg.pattern.Pattern(
-            '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
+            '/proc/self/fd/4/mnt/subvol1',
             source=module.borgmatic.borg.pattern.Pattern_source.HOOK,
         ),
     ).once()
     flexmock(module.borgmatic.hooks.data_source.config).should_receive('inject_pattern').with_args(
         object,
         module.borgmatic.borg.pattern.Pattern(
-            '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1/.borgmatic-snapshot',
+            '/proc/self/fd/4/mnt/subvol1/.borgmatic-snapshot',
             Pattern_type.NO_RECURSE,
             Pattern_style.FNMATCH,
         ),
@@ -601,6 +868,9 @@ def test_dump_data_sources_uses_custom_btrfs_command_in_commands():
 
 
 def test_dump_data_sources_with_findmnt_command_warns():
+    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
+        'raise_number_of_files_resource_limit'
+    )
     patterns = [Pattern('/foo'), Pattern('/mnt/subvol1')]
     config = {'btrfs': {'findmnt_command': '/usr/local/bin/findmnt'}}
     flexmock(module.logger).should_receive('warning').once()
@@ -612,40 +882,44 @@ def test_dump_data_sources_with_findmnt_command_warns():
     ).and_return(
         (module.Subvolume('/mnt/subvol1', contained_patterns=(Pattern('/mnt/subvol1'),)),),
     ).once()
-    flexmock(module).should_receive('make_snapshot_path').with_args('/mnt/subvol1').and_return(
-        '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
+    flexmock(module).should_receive('make_snapshot_base_path').with_args('/mnt/subvol1').and_return(
+        (
+            module.Opened_directory('/proc/self/fd/4', 4),
+            module.Opened_directory('/proc/self/fd/3', 3),
+        ),
     )
     flexmock(module).should_receive('snapshot_subvolume').with_args(
         'btrfs',
-        '/mnt/subvol1',
-        '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
+        '/proc/self/fd/3',
+        '/proc/self/fd/4/mnt/subvol1',
     ).once()
+    flexmock(module.os).should_receive('close')
     flexmock(module).should_receive('make_snapshot_exclude_pattern').with_args(
-        '/mnt/subvol1',
+        '/proc/self/fd/4/mnt/subvol1',
     ).and_return(
         Pattern(
-            '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1/.borgmatic-snapshot',
+            '/proc/self/fd/4/mnt/subvol1/.borgmatic-snapshot',
             Pattern_type.NO_RECURSE,
             Pattern_style.FNMATCH,
         ),
     )
     flexmock(module).should_receive('make_borg_snapshot_pattern').with_args(
-        '/mnt/subvol1',
+        '/proc/self/fd/4',
         object,
         working_directory=None,
-    ).and_return(Pattern('/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1'))
+    ).and_return(Pattern('/proc/self/fd/4/mnt/subvol1'))
     flexmock(module.borgmatic.hooks.data_source.config).should_receive('replace_pattern').with_args(
         object,
         Pattern('/mnt/subvol1'),
         module.borgmatic.borg.pattern.Pattern(
-            '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
+            '/proc/self/fd/4/mnt/subvol1',
             source=module.borgmatic.borg.pattern.Pattern_source.HOOK,
         ),
     ).once()
     flexmock(module.borgmatic.hooks.data_source.config).should_receive('inject_pattern').with_args(
         object,
         module.borgmatic.borg.pattern.Pattern(
-            '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1/.borgmatic-snapshot',
+            '/proc/self/fd/4/mnt/subvol1/.borgmatic-snapshot',
             Pattern_type.NO_RECURSE,
             Pattern_style.FNMATCH,
         ),
@@ -671,16 +945,18 @@ def test_dump_data_sources_with_findmnt_command_warns():
 
 
 def test_dump_data_sources_with_dry_run_skips_snapshot_and_patterns_update():
+    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
+        'raise_number_of_files_resource_limit'
+    )
     patterns = [Pattern('/foo'), Pattern('/mnt/subvol1')]
     config = {'btrfs': {}}
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('get_subvolumes').and_return(
         (module.Subvolume('/mnt/subvol1', contained_patterns=(Pattern('/mnt/subvol1'),)),),
     )
-    flexmock(module).should_receive('make_snapshot_path').with_args('/mnt/subvol1').and_return(
-        '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
-    )
+    flexmock(module).should_receive('make_snapshot_base_path').never()
     flexmock(module).should_receive('snapshot_subvolume').never()
+    flexmock(module.os).should_receive('close')
     flexmock(module).should_receive('make_snapshot_exclude_pattern').never()
     flexmock(module.borgmatic.hooks.data_source.config).should_receive('replace_pattern').never()
     flexmock(module.borgmatic.hooks.data_source.config).should_receive('inject_pattern').never()
@@ -701,11 +977,14 @@ def test_dump_data_sources_with_dry_run_skips_snapshot_and_patterns_update():
 
 
 def test_dump_data_sources_without_matching_subvolumes_skips_snapshot_and_patterns_update():
+    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
+        'raise_number_of_files_resource_limit'
+    )
     patterns = [Pattern('/foo'), Pattern('/mnt/subvol1')]
     config = {'btrfs': {}}
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('get_subvolumes').and_return(())
-    flexmock(module).should_receive('make_snapshot_path').never()
+    flexmock(module).should_receive('make_snapshot_base_path').never()
     flexmock(module).should_receive('snapshot_subvolume').never()
     flexmock(module).should_receive('make_snapshot_exclude_pattern').never()
     flexmock(module.borgmatic.hooks.data_source.config).should_receive('replace_pattern').never()
@@ -735,60 +1014,99 @@ def test_remove_data_source_dumps_deletes_snapshots():
             module.Subvolume('/mnt/subvol2', contained_patterns=(Pattern('/mnt/subvol2'),)),
         ),
     )
-    flexmock(module).should_receive('make_snapshot_path').with_args('/mnt/subvol1').and_return(
-        '/mnt/subvol1/.borgmatic-snapshot/./mnt/subvol1',
-    )
-    flexmock(module).should_receive('make_snapshot_path').with_args('/mnt/subvol2').and_return(
-        '/mnt/subvol2/.borgmatic-snapshot/./mnt/subvol2',
-    )
-    flexmock(module.borgmatic.config.paths).should_receive(
-        'replace_temporary_subdirectory_with_glob',
-    ).with_args(
-        '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
-        temporary_directory_prefix=module.BORGMATIC_SNAPSHOT_PREFIX,
-    ).and_return('/mnt/subvol1/.borgmatic-*/mnt/subvol1')
-    flexmock(module.borgmatic.config.paths).should_receive(
-        'replace_temporary_subdirectory_with_glob',
-    ).with_args(
-        '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',
-        temporary_directory_prefix=module.BORGMATIC_SNAPSHOT_PREFIX,
-    ).and_return('/mnt/subvol2/.borgmatic-*/mnt/subvol2')
-    flexmock(module.glob).should_receive('glob').with_args(
-        '/mnt/subvol1/.borgmatic-*/mnt/subvol1',
+    flexmock(module).should_receive('make_snapshot_base_path').with_args(
+        '/mnt/subvol1', already_exists=True
     ).and_return(
-        ('/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',),
+        (
+            module.Opened_directory('/proc/self/fd/4', 4),
+            module.Opened_directory('/proc/self/fd/3', 3),
+        ),
     )
-    flexmock(module.glob).should_receive('glob').with_args(
-        '/mnt/subvol2/.borgmatic-*/mnt/subvol2',
+    flexmock(module).should_receive('make_snapshot_base_path').with_args(
+        '/mnt/subvol2', already_exists=True
     ).and_return(
-        ('/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',),
+        (
+            module.Opened_directory('/proc/self/fd/6', 6),
+            module.Opened_directory('/proc/self/fd/5', 5),
+        ),
     )
     flexmock(module.os.path).should_receive('isdir').with_args(
-        '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
+        '/proc/self/fd/4/mnt/subvol1',
     ).and_return(True)
     flexmock(module.os.path).should_receive('isdir').with_args(
-        '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',
+        '/proc/self/fd/6/mnt/subvol2',
     ).and_return(True)
     flexmock(module).should_receive('delete_snapshot').with_args(
         'btrfs',
-        '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
+        '/proc/self/fd/4/mnt/subvol1',
     ).once()
     flexmock(module).should_receive('delete_snapshot').with_args(
         'btrfs',
-        '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',
+        '/proc/self/fd/6/mnt/subvol2',
     ).once()
+    flexmock(module.os).should_receive('rmdir').with_args(
+        'mnt',
+        dir_fd=4,
+    ).once()
+    flexmock(module.os).should_receive('rmdir').with_args(
+        '.borgmatic-snapshot',
+        dir_fd=3,
+    ).once()
+    flexmock(module.os).should_receive('rmdir').with_args(
+        'mnt',
+        dir_fd=6,
+    ).once()
+    flexmock(module.os).should_receive('rmdir').with_args(
+        '.borgmatic-snapshot',
+        dir_fd=5,
+    ).once()
+    flexmock(module.os).should_receive('close')
+
+    module.remove_data_source_dumps(
+        hook_config=config['btrfs'],
+        config=config,
+        borgmatic_runtime_directory='/run/borgmatic',
+        patterns=flexmock(),
+        dry_run=False,
+    )
+
+
+def test_remove_data_source_dumps_skips_missing_subvolumes():
+    config = {'btrfs': {}}
+    flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
+    flexmock(module).should_receive('get_subvolumes').and_return(
+        (
+            module.Subvolume('/mnt/subvol1', contained_patterns=(Pattern('/mnt/subvol1'),)),
+            module.Subvolume('/mnt/subvol2', contained_patterns=(Pattern('/mnt/subvol2'),)),
+        ),
+    )
+    flexmock(module).should_receive('make_snapshot_base_path').with_args(
+        '/mnt/subvol1', already_exists=True
+    ).and_raise(FileNotFoundError)
+    flexmock(module).should_receive('make_snapshot_base_path').with_args(
+        '/mnt/subvol2', already_exists=True
+    ).and_return(
+        (
+            module.Opened_directory('/proc/self/fd/6', 6),
+            module.Opened_directory('/proc/self/fd/5', 5),
+        ),
+    )
     flexmock(module.os.path).should_receive('isdir').with_args(
-        '/mnt/subvol1/.borgmatic-snapshot',
+        '/proc/self/fd/6/mnt/subvol2',
     ).and_return(True)
-    flexmock(module.os.path).should_receive('isdir').with_args(
-        '/mnt/subvol2/.borgmatic-snapshot',
-    ).and_return(True)
-    flexmock(module.shutil).should_receive('rmtree').with_args(
-        '/mnt/subvol1/.borgmatic-snapshot',
+    flexmock(module).should_receive('delete_snapshot').with_args(
+        'btrfs',
+        '/proc/self/fd/6/mnt/subvol2',
     ).once()
-    flexmock(module.shutil).should_receive('rmtree').with_args(
-        '/mnt/subvol2/.borgmatic-snapshot',
+    flexmock(module.os).should_receive('rmdir').with_args(
+        'mnt',
+        dir_fd=6,
     ).once()
+    flexmock(module.os).should_receive('rmdir').with_args(
+        '.borgmatic-snapshot',
+        dir_fd=5,
+    ).once()
+    flexmock(module.os).should_receive('close')
 
     module.remove_data_source_dumps(
         hook_config=config['btrfs'],
@@ -802,12 +1120,9 @@ def test_remove_data_source_dumps_deletes_snapshots():
 def test_remove_data_source_dumps_without_hook_configuration_bails():
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('get_subvolumes').never()
-    flexmock(module).should_receive('make_snapshot_path').never()
-    flexmock(module.borgmatic.config.paths).should_receive(
-        'replace_temporary_subdirectory_with_glob',
-    ).never()
+    flexmock(module).should_receive('make_snapshot_base_path').never()
     flexmock(module).should_receive('delete_snapshot').never()
-    flexmock(module.shutil).should_receive('rmtree').never()
+    flexmock(module.os).should_receive('rmdir').never()
 
     module.remove_data_source_dumps(
         hook_config=None,
@@ -822,12 +1137,9 @@ def test_remove_data_source_dumps_with_get_subvolumes_file_not_found_error_bails
     config = {'btrfs': {}}
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('get_subvolumes').and_raise(FileNotFoundError)
-    flexmock(module).should_receive('make_snapshot_path').never()
-    flexmock(module.borgmatic.config.paths).should_receive(
-        'replace_temporary_subdirectory_with_glob',
-    ).never()
+    flexmock(module).should_receive('make_snapshot_base_path').never()
     flexmock(module).should_receive('delete_snapshot').never()
-    flexmock(module.shutil).should_receive('rmtree').never()
+    flexmock(module.os).should_receive('rmdir').never()
 
     module.remove_data_source_dumps(
         hook_config=config['btrfs'],
@@ -844,12 +1156,9 @@ def test_remove_data_source_dumps_with_get_subvolumes_called_process_error_bails
     flexmock(module).should_receive('get_subvolumes').and_raise(
         module.subprocess.CalledProcessError(1, 'command', 'error'),
     )
-    flexmock(module).should_receive('make_snapshot_path').never()
-    flexmock(module.borgmatic.config.paths).should_receive(
-        'replace_temporary_subdirectory_with_glob',
-    ).never()
+    flexmock(module).should_receive('make_snapshot_base_path').never()
     flexmock(module).should_receive('delete_snapshot').never()
-    flexmock(module.shutil).should_receive('rmtree').never()
+    flexmock(module.os).should_receive('rmdir').never()
 
     module.remove_data_source_dumps(
         hook_config=config['btrfs'],
@@ -869,54 +1178,26 @@ def test_remove_data_source_dumps_with_dry_run_skips_deletes():
             module.Subvolume('/mnt/subvol2', contained_patterns=(Pattern('/mnt/subvol2'),)),
         ),
     )
-    flexmock(module).should_receive('make_snapshot_path').with_args('/mnt/subvol1').and_return(
-        '/mnt/subvol1/.borgmatic-snapshot/./mnt/subvol1',
-    )
-    flexmock(module).should_receive('make_snapshot_path').with_args('/mnt/subvol2').and_return(
-        '/mnt/subvol2/.borgmatic-snapshot/./mnt/subvol2',
-    )
-    flexmock(module.borgmatic.config.paths).should_receive(
-        'replace_temporary_subdirectory_with_glob',
-    ).with_args(
-        '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
-        temporary_directory_prefix=module.BORGMATIC_SNAPSHOT_PREFIX,
-    ).and_return('/mnt/subvol1/.borgmatic-*/mnt/subvol1')
-    flexmock(module.borgmatic.config.paths).should_receive(
-        'replace_temporary_subdirectory_with_glob',
-    ).with_args(
-        '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',
-        temporary_directory_prefix=module.BORGMATIC_SNAPSHOT_PREFIX,
-    ).and_return('/mnt/subvol2/.borgmatic-*/mnt/subvol2')
-    flexmock(module.glob).should_receive('glob').with_args(
-        '/mnt/subvol1/.borgmatic-*/mnt/subvol1',
+    flexmock(module).should_receive('make_snapshot_base_path').with_args(
+        '/mnt/subvol1', already_exists=True
     ).and_return(
         (
-            '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
-            '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
+            module.Opened_directory('/proc/self/fd/4', 4),
+            module.Opened_directory('/proc/self/fd/3', 3),
         ),
     )
-    flexmock(module.glob).should_receive('glob').with_args(
-        '/mnt/subvol2/.borgmatic-*/mnt/subvol2',
+    flexmock(module).should_receive('make_snapshot_base_path').with_args(
+        '/mnt/subvol2', already_exists=True
     ).and_return(
         (
-            '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',
-            '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',
+            module.Opened_directory('/proc/self/fd/6', 6),
+            module.Opened_directory('/proc/self/fd/5', 5),
         ),
     )
-    flexmock(module.os.path).should_receive('isdir').with_args(
-        '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
-    ).and_return(True)
-    flexmock(module.os.path).should_receive('isdir').with_args(
-        '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
-    ).and_return(True)
-    flexmock(module.os.path).should_receive('isdir').with_args(
-        '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',
-    ).and_return(True)
-    flexmock(module.os.path).should_receive('isdir').with_args(
-        '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',
-    ).and_return(False)
+    flexmock(module.os).should_receive('close')
+    flexmock(module.os.path).should_receive('isdir').never()
     flexmock(module).should_receive('delete_snapshot').never()
-    flexmock(module.shutil).should_receive('rmtree').never()
+    flexmock(module.os).should_receive('rmdir').never()
 
     module.remove_data_source_dumps(
         hook_config=config['btrfs'],
@@ -931,12 +1212,9 @@ def test_remove_data_source_dumps_without_subvolumes_skips_deletes():
     config = {'btrfs': {}}
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('get_subvolumes').and_return(())
-    flexmock(module).should_receive('make_snapshot_path').never()
-    flexmock(module.borgmatic.config.paths).should_receive(
-        'replace_temporary_subdirectory_with_glob',
-    ).never()
+    flexmock(module).should_receive('make_snapshot_base_path').never()
     flexmock(module).should_receive('delete_snapshot').never()
-    flexmock(module.shutil).should_receive('rmtree').never()
+    flexmock(module.os).should_receive('rmdir').never()
 
     module.remove_data_source_dumps(
         hook_config=config['btrfs'],
@@ -947,7 +1225,7 @@ def test_remove_data_source_dumps_without_subvolumes_skips_deletes():
     )
 
 
-def test_remove_data_source_without_snapshots_skips_deletes():
+def test_remove_data_source_without_snapshots_skips_deletes_but_still_cleans_up_directories():
     config = {'btrfs': {}}
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('get_subvolumes').and_return(
@@ -956,28 +1234,46 @@ def test_remove_data_source_without_snapshots_skips_deletes():
             module.Subvolume('/mnt/subvol2', contained_patterns=(Pattern('/mnt/subvol2'),)),
         ),
     )
-    flexmock(module).should_receive('make_snapshot_path').with_args('/mnt/subvol1').and_return(
-        '/mnt/subvol1/.borgmatic-snapshot/./mnt/subvol1',
+    flexmock(module).should_receive('make_snapshot_base_path').with_args(
+        '/mnt/subvol1', already_exists=True
+    ).and_return(
+        (
+            module.Opened_directory('/proc/self/fd/4', 4),
+            module.Opened_directory('/proc/self/fd/3', 3),
+        ),
     )
-    flexmock(module).should_receive('make_snapshot_path').with_args('/mnt/subvol2').and_return(
-        '/mnt/subvol2/.borgmatic-snapshot/./mnt/subvol2',
+    flexmock(module).should_receive('make_snapshot_base_path').with_args(
+        '/mnt/subvol2', already_exists=True
+    ).and_return(
+        (
+            module.Opened_directory('/proc/self/fd/6', 6),
+            module.Opened_directory('/proc/self/fd/5', 5),
+        ),
     )
-    flexmock(module.borgmatic.config.paths).should_receive(
-        'replace_temporary_subdirectory_with_glob',
-    ).with_args(
-        '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
-        temporary_directory_prefix=module.BORGMATIC_SNAPSHOT_PREFIX,
-    ).and_return('/mnt/subvol1/.borgmatic-*/mnt/subvol1')
-    flexmock(module.borgmatic.config.paths).should_receive(
-        'replace_temporary_subdirectory_with_glob',
-    ).with_args(
-        '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',
-        temporary_directory_prefix=module.BORGMATIC_SNAPSHOT_PREFIX,
-    ).and_return('/mnt/subvol2/.borgmatic-*/mnt/subvol2')
-    flexmock(module.glob).should_receive('glob').and_return(())
-    flexmock(module.os.path).should_receive('isdir').never()
+    flexmock(module.os.path).should_receive('isdir').with_args(
+        '/proc/self/fd/4/mnt/subvol1'
+    ).and_return(False)
+    flexmock(module.os.path).should_receive('isdir').with_args(
+        '/proc/self/fd/6/mnt/subvol2'
+    ).and_return(False)
     flexmock(module).should_receive('delete_snapshot').never()
-    flexmock(module.shutil).should_receive('rmtree').never()
+    flexmock(module.os).should_receive('rmdir').with_args(
+        'mnt',
+        dir_fd=4,
+    ).once()
+    flexmock(module.os).should_receive('rmdir').with_args(
+        '.borgmatic-snapshot',
+        dir_fd=3,
+    ).once()
+    flexmock(module.os).should_receive('rmdir').with_args(
+        'mnt',
+        dir_fd=6,
+    ).once()
+    flexmock(module.os).should_receive('rmdir').with_args(
+        '.borgmatic-snapshot',
+        dir_fd=5,
+    ).once()
+    flexmock(module.os).should_receive('close')
 
     module.remove_data_source_dumps(
         hook_config=config['btrfs'],
@@ -997,54 +1293,31 @@ def test_remove_data_source_dumps_with_delete_snapshot_file_not_found_error_bail
             module.Subvolume('/mnt/subvol2', contained_patterns=(Pattern('/mnt/subvol2'),)),
         ),
     )
-    flexmock(module).should_receive('make_snapshot_path').with_args('/mnt/subvol1').and_return(
-        '/mnt/subvol1/.borgmatic-snapshot/./mnt/subvol1',
-    )
-    flexmock(module).should_receive('make_snapshot_path').with_args('/mnt/subvol2').and_return(
-        '/mnt/subvol2/.borgmatic-snapshot/./mnt/subvol2',
-    )
-    flexmock(module.borgmatic.config.paths).should_receive(
-        'replace_temporary_subdirectory_with_glob',
-    ).with_args(
-        '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
-        temporary_directory_prefix=module.BORGMATIC_SNAPSHOT_PREFIX,
-    ).and_return('/mnt/subvol1/.borgmatic-*/mnt/subvol1')
-    flexmock(module.borgmatic.config.paths).should_receive(
-        'replace_temporary_subdirectory_with_glob',
-    ).with_args(
-        '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',
-        temporary_directory_prefix=module.BORGMATIC_SNAPSHOT_PREFIX,
-    ).and_return('/mnt/subvol2/.borgmatic-*/mnt/subvol2')
-    flexmock(module.glob).should_receive('glob').with_args(
-        '/mnt/subvol1/.borgmatic-*/mnt/subvol1',
+    flexmock(module).should_receive('make_snapshot_base_path').with_args(
+        '/mnt/subvol1', already_exists=True
     ).and_return(
         (
-            '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
-            '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
+            module.Opened_directory('/proc/self/fd/4', 4),
+            module.Opened_directory('/proc/self/fd/3', 3),
         ),
     )
-    flexmock(module.glob).should_receive('glob').with_args(
-        '/mnt/subvol2/.borgmatic-*/mnt/subvol2',
+    flexmock(module).should_receive('make_snapshot_base_path').with_args(
+        '/mnt/subvol2', already_exists=True
     ).and_return(
         (
-            '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',
-            '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',
+            module.Opened_directory('/proc/self/fd/6', 6),
+            module.Opened_directory('/proc/self/fd/5', 5),
         ),
     )
     flexmock(module.os.path).should_receive('isdir').with_args(
-        '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
+        '/proc/self/fd/4/mnt/subvol1',
     ).and_return(True)
     flexmock(module.os.path).should_receive('isdir').with_args(
-        '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
+        '/proc/self/fd/6/mnt/subvol2',
     ).and_return(True)
-    flexmock(module.os.path).should_receive('isdir').with_args(
-        '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',
-    ).and_return(True)
-    flexmock(module.os.path).should_receive('isdir').with_args(
-        '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',
-    ).and_return(False)
     flexmock(module).should_receive('delete_snapshot').and_raise(FileNotFoundError)
-    flexmock(module.shutil).should_receive('rmtree').never()
+    flexmock(module.os).should_receive('rmdir').never()
+    flexmock(module.os).should_receive('close')
 
     module.remove_data_source_dumps(
         hook_config=config['btrfs'],
@@ -1064,56 +1337,33 @@ def test_remove_data_source_dumps_with_delete_snapshot_called_process_error_bail
             module.Subvolume('/mnt/subvol2', contained_patterns=(Pattern('/mnt/subvol2'),)),
         ),
     )
-    flexmock(module).should_receive('make_snapshot_path').with_args('/mnt/subvol1').and_return(
-        '/mnt/subvol1/.borgmatic-snapshot/./mnt/subvol1',
-    )
-    flexmock(module).should_receive('make_snapshot_path').with_args('/mnt/subvol2').and_return(
-        '/mnt/subvol2/.borgmatic-snapshot/./mnt/subvol2',
-    )
-    flexmock(module.borgmatic.config.paths).should_receive(
-        'replace_temporary_subdirectory_with_glob',
-    ).with_args(
-        '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
-        temporary_directory_prefix=module.BORGMATIC_SNAPSHOT_PREFIX,
-    ).and_return('/mnt/subvol1/.borgmatic-*/mnt/subvol1')
-    flexmock(module.borgmatic.config.paths).should_receive(
-        'replace_temporary_subdirectory_with_glob',
-    ).with_args(
-        '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',
-        temporary_directory_prefix=module.BORGMATIC_SNAPSHOT_PREFIX,
-    ).and_return('/mnt/subvol2/.borgmatic-*/mnt/subvol2')
-    flexmock(module.glob).should_receive('glob').with_args(
-        '/mnt/subvol1/.borgmatic-*/mnt/subvol1',
+    flexmock(module).should_receive('make_snapshot_base_path').with_args(
+        '/mnt/subvol1', already_exists=True
     ).and_return(
         (
-            '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
-            '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
+            module.Opened_directory('/proc/self/fd/4', 4),
+            module.Opened_directory('/proc/self/fd/3', 3),
         ),
     )
-    flexmock(module.glob).should_receive('glob').with_args(
-        '/mnt/subvol2/.borgmatic-*/mnt/subvol2',
+    flexmock(module).should_receive('make_snapshot_base_path').with_args(
+        '/mnt/subvol2', already_exists=True
     ).and_return(
         (
-            '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',
-            '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',
+            module.Opened_directory('/proc/self/fd/6', 6),
+            module.Opened_directory('/proc/self/fd/5', 5),
         ),
     )
     flexmock(module.os.path).should_receive('isdir').with_args(
-        '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
+        '/proc/self/fd/4/mnt/subvol1',
     ).and_return(True)
     flexmock(module.os.path).should_receive('isdir').with_args(
-        '/mnt/subvol1/.borgmatic-snapshot/mnt/subvol1',
+        '/proc/self/fd/6/mnt/subvol2',
     ).and_return(True)
-    flexmock(module.os.path).should_receive('isdir').with_args(
-        '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',
-    ).and_return(True)
-    flexmock(module.os.path).should_receive('isdir').with_args(
-        '/mnt/subvol2/.borgmatic-snapshot/mnt/subvol2',
-    ).and_return(False)
     flexmock(module).should_receive('delete_snapshot').and_raise(
         module.subprocess.CalledProcessError(1, 'command', 'error'),
     )
-    flexmock(module.shutil).should_receive('rmtree').never()
+    flexmock(module.os).should_receive('rmdir').never()
+    flexmock(module.os).should_receive('close')
 
     module.remove_data_source_dumps(
         hook_config=config['btrfs'],
@@ -1124,38 +1374,31 @@ def test_remove_data_source_dumps_with_delete_snapshot_called_process_error_bail
     )
 
 
-def test_remove_data_source_dumps_with_root_subvolume_skips_duplicate_removal():
+def test_remove_data_source_dumps_with_root_subvolume_deletes_snapshot():
     config = {'btrfs': {}}
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('get_subvolumes').and_return(
         (module.Subvolume('/', contained_patterns=(Pattern('/etc'),)),),
     )
-
-    flexmock(module).should_receive('make_snapshot_path').with_args('/').and_return(
-        '/.borgmatic-snapshot',
+    flexmock(module).should_receive('make_snapshot_base_path').with_args(
+        '/', already_exists=True
+    ).and_return(
+        (
+            module.Opened_directory('/proc/self/fd/4', 4),
+            module.Opened_directory('/proc/self/fd/3', 3),
+        ),
     )
-
-    flexmock(module.borgmatic.config.paths).should_receive(
-        'replace_temporary_subdirectory_with_glob',
-    ).with_args(
-        '/.borgmatic-snapshot',
-        temporary_directory_prefix=module.BORGMATIC_SNAPSHOT_PREFIX,
-    ).and_return('/.borgmatic-*')
-
-    flexmock(module.glob).should_receive('glob').with_args('/.borgmatic-*').and_return(
-        ('/.borgmatic-snapshot', '/.borgmatic-snapshot'),
-    )
-
-    flexmock(module.os.path).should_receive('isdir').with_args('/.borgmatic-snapshot').and_return(
+    flexmock(module.os.path).should_receive('isdir').with_args('/proc/self/fd/4/root').and_return(
         True
-    ).and_return(False)
-
+    )
     flexmock(module).should_receive('delete_snapshot').with_args(
-        'btrfs', '/.borgmatic-snapshot'
+        'btrfs', '/proc/self/fd/4/root'
     ).once()
-
-    flexmock(module.os.path).should_receive('isdir').with_args('').and_return(False)
-    flexmock(module.shutil).should_receive('rmtree').never()
+    flexmock(module.os).should_receive('rmdir').with_args(
+        '.borgmatic-snapshot',
+        dir_fd=3,
+    ).once()
+    flexmock(module.os).should_receive('close')
 
     module.remove_data_source_dumps(
         hook_config=config['btrfs'],

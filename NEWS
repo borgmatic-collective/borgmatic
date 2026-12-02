@@ -4,6 +4,11 @@
    longer pass the check when the "read_special" option is set.
  * #1399: Fix a regression in which the "retries" option re-ran actions even when they succeeded,
    not just when they failed.
+ * #1396: SECURITY: Fix the Btrfs hook to prevent a class of symlink and rename attacks when
+   snapshotting a subvolume that is writable by other users. A side effect of this fix is a one-time
+   Borg file cache miss on the first Btrfs root subvolume snapshot (Borg 1.x only). Additionally,
+   the fixed code may not clean up certain stale snapshots left behind by previous borgmatic
+   versions.
 
 2.2.1
  * #1365: Add support for setting monitoring hook options under each repository, making those hooks

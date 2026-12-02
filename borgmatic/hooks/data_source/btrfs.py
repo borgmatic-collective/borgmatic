@@ -1,16 +1,17 @@
 import collections
+import contextlib
 import functools
-import glob
 import logging
 import os
 import pathlib
-import shutil
+import stat
 import subprocess
 
 import borgmatic.borg.pattern
 import borgmatic.config.paths
 import borgmatic.execute
 import borgmatic.hooks.data_source.config
+import borgmatic.hooks.data_source.limits
 import borgmatic.hooks.data_source.snapshot
 
 logger = logging.getLogger(__name__)
@@ -181,45 +182,121 @@ def get_subvolumes(btrfs_command, patterns, working_directory):
     return tuple(sorted(subvolumes, key=lambda subvolume: subvolume.path))
 
 
-BORGMATIC_SNAPSHOT_PREFIX = '.borgmatic-snapshot'
+BORGMATIC_SNAPSHOT_BASE_DIRECTORY_NAME = '.borgmatic-snapshot'
+BORGMATIC_SNAPSHOT_BASE_DIRECTORY_MODE = 0o700
 
 
-def make_snapshot_path(subvolume_path):
+Opened_directory = collections.namedtuple('Opened_directory', ('proc_path', 'file_descriptor'))
+
+
+def make_snapshot_base_path(subvolume_path, already_exists=False):
     '''
-    Given the path to a subvolume, make a corresponding snapshot path for it.
+    Given the path to a subvolume, make a corresponding snapshot "base" path for it (when
+    already_exists is False). The base path is the parent/ancestor directory intended for holding
+    the full snapshot path.
+
+    Return a tuple of (the opened snapshot base directory as an Opened_directory instance, the
+    subvolume as an Opened_directory instance).
+
+    Raise FileExistsError if already_exists is False and the path already exists.
+    Raise FileNotFoundError if already_exists is True and the path doesn't exist.
+    Raise ValueError if the newly created snapshot base path has unexpected permissions.
+
+    The returned base path in the Opened_directory is of the form "/proc/self/fd/123" where "123" is
+    its file descriptor. This ensures that the path created here is the same path that callers
+    use—without being subject to rename attacks even on untrusted subvolumes. The cost is that any
+    calls to external processes using this path need to make sure to pass the open file descriptor,
+    and the caller is responsible for closing it when done (and also closing the subvolume file
+    descriptor).
     '''
-    return os.path.join(
-        subvolume_path,
-        f'{BORGMATIC_SNAPSHOT_PREFIX}',
-        # Included so that the snapshot ends up in the Borg archive at the "original" subvolume path.
-    ) + subvolume_path.rstrip(os.path.sep)
+    # Make the base directory within the subvolume path. Btrfs snapshots have to be on the same
+    # Btrfs filesystem as the subvolume being snapshotted, which is why we make it here. (An
+    # alternative would be to make it somewhere in an ancestor path on the same filesystem, but
+    # making it right here within the subvolume provides built-in namespacing; there might be
+    # multiple Btrfs subvolume snapshots.)
+    subvolume_file_descriptor = os.open(subvolume_path, os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW)
+
+    try:
+        os.set_inheritable(subvolume_file_descriptor, True)
+
+        if not already_exists:
+            os.mkdir(
+                BORGMATIC_SNAPSHOT_BASE_DIRECTORY_NAME,
+                mode=BORGMATIC_SNAPSHOT_BASE_DIRECTORY_MODE,
+                dir_fd=subvolume_file_descriptor,
+            )
+
+        # Verify that file descriptor is owned by the current user and of the expected mode. This guards
+        # against an attacker trying to rename the directory out from under us between its creation and
+        # the following open(). An attacker running as another (non-root) user can't create a bogus
+        # directory owned by us, even in a parent subvolume they have write permission to. And because
+        # we're operating based on the directory's file descriptor rather than its path, we're not
+        # subject to any subsequent rename attacks either—as long as callers use our returned proc-based
+        # path to do anything with the snapshot.
+        snapshot_base_file_descriptor = os.open(
+            BORGMATIC_SNAPSHOT_BASE_DIRECTORY_NAME,
+            os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW,
+            dir_fd=subvolume_file_descriptor,
+        )
+
+        try:
+            os.set_inheritable(snapshot_base_file_descriptor, True)
+            snapshot_base_proc_path = f'/proc/self/fd/{snapshot_base_file_descriptor}'
+
+            # Protect against an odd umask that causes the mkdir() above to create the file with an
+            # unexpected mode.
+            if not already_exists:
+                os.chmod(snapshot_base_proc_path, mode=BORGMATIC_SNAPSHOT_BASE_DIRECTORY_MODE)
+
+            base_status = os.fstat(snapshot_base_file_descriptor)
+
+            if (
+                not stat.S_ISDIR(base_status.st_mode)
+                or base_status.st_uid != os.geteuid()
+                or stat.S_IMODE(base_status.st_mode) != BORGMATIC_SNAPSHOT_BASE_DIRECTORY_MODE
+            ):
+                raise ValueError(
+                    f'Snapshot base directory at {os.path.join(subvolume_path, BORGMATIC_SNAPSHOT_BASE_DIRECTORY_NAME)} has unexpected permissions'
+                )
+
+            return (
+                Opened_directory(snapshot_base_proc_path, snapshot_base_file_descriptor),
+                Opened_directory(
+                    f'/proc/self/fd/{subvolume_file_descriptor}', subvolume_file_descriptor
+                ),
+            )
+        except (OSError, ValueError):
+            os.close(snapshot_base_file_descriptor)
+
+            raise
+
+    except (OSError, ValueError):
+        os.close(subvolume_file_descriptor)
+
+        raise
 
 
-def make_snapshot_exclude_pattern(subvolume_path):  # pragma: no cover
+def make_snapshot_exclude_pattern(snapshot_path):  # pragma: no cover
     '''
-    Given the path to a subvolume, make a corresponding exclude pattern for its embedded snapshot
-    path. This is to work around a quirk of Btrfs: If you make a snapshot path as a child directory
-    of a subvolume, then the snapshot's own initial directory component shows up as an empty
-    directory within the snapshot itself. For instance, if you have a Btrfs subvolume at /mnt and
-    make a snapshot of it at:
+    Given the path to a snapshot, make a corresponding exclude pattern for its embedded snapshot
+    base directory. This is to work around a quirk of Btrfs: If you make a snapshot path as a child
+    directory of a subvolume, then the snapshot's own initial directory component shows up as an
+    empty directory within the snapshot itself. For instance, if you have a Btrfs subvolume at /mnt
+    and make a snapshot of it at:
 
-        /mnt/.borgmatic-snapshot/mnt
+        /proc/self/fd/3/mnt
 
     ... then the snapshot itself will have an empty directory at:
 
-        /mnt/.borgmatic-snapshot/mnt/.borgmatic-snapshot
+        /proc/self/fd/3/mnt/.borgmatic-snapshot
 
     So to prevent that from ending up in the Borg archive, this function produces an exclude pattern
     to exclude that path.
     '''
-    snapshot_directory = f'{BORGMATIC_SNAPSHOT_PREFIX}'
-
     return borgmatic.borg.pattern.Pattern(
         os.path.join(
-            subvolume_path,
-            snapshot_directory,
-            subvolume_path.lstrip(os.path.sep),
-            snapshot_directory,
+            snapshot_path,
+            BORGMATIC_SNAPSHOT_BASE_DIRECTORY_NAME,
         ),
         borgmatic.borg.pattern.Pattern_type.NO_RECURSE,
         borgmatic.borg.pattern.Pattern_style.FNMATCH,
@@ -227,12 +304,12 @@ def make_snapshot_exclude_pattern(subvolume_path):  # pragma: no cover
     )
 
 
-def make_borg_snapshot_pattern(subvolume_path, pattern, working_directory):
+def make_borg_snapshot_pattern(snapshot_base_path, pattern, working_directory):
     '''
-    Given the path to a subvolume and a pattern as a borgmatic.borg.pattern.Pattern instance whose
-    path is inside the subvolume, return a new Pattern with its path rewritten to be in a snapshot
-    path intended for giving to Borg. Use the given working directory in the rewritten path if the
-    pattern's path is relative.
+    Given a snapshot base path and a pattern as a borgmatic.borg.pattern.Pattern instance whose path
+    is inside the corresponding subvolume, return a new Pattern with its path rewritten to be in a
+    snapshot path intended for giving to Borg. Use the given working directory in the rewritten path
+    if the pattern's path is relative.
 
     Move any initial caret in a regular expression pattern path to the beginning, so as not to break
     the regular expression.
@@ -245,8 +322,7 @@ def make_borg_snapshot_pattern(subvolume_path, pattern, working_directory):
     )
 
     rewritten_path = initial_caret + os.path.join(
-        subvolume_path,
-        f'{BORGMATIC_SNAPSHOT_PREFIX}',
+        snapshot_base_path,
         (
             working_directory.lstrip(os.path.sep)
             if working_directory and not os.path.isabs(pattern.path)
@@ -290,7 +366,8 @@ def snapshot_subvolume(btrfs_command, subvolume_path, snapshot_path):  # pragma:
             snapshot_path,
         ),
         output_log_level=logging.DEBUG,
-        close_fds=True,
+        # Necessary for any "/proc/self/fd/..." snapshot paths to work.
+        close_fds=False,
     )
 
 
@@ -312,9 +389,13 @@ def dump_data_sources(
     Return an empty sequence, since there are no ongoing dump processes from this hook.
 
     If this is a dry run, then don't actually snapshot anything.
+
+    This function intentionally leaks the open snapshot base path file descriptor (referenced by
+    `/proc` path within the updated patterns) so that downstream code including Borg can access it.
     '''
     dry_run_label = ' (dry run; not actually snapshotting anything)' if dry_run else ''
     logger.info(f'Snapshotting Btrfs subvolumes{dry_run_label}')
+    borgmatic.hooks.data_source.limits.raise_number_of_files_resource_limit()
 
     if 'findmnt_command' in hook_config:
         logger.warning(
@@ -334,21 +415,33 @@ def dump_data_sources(
     for subvolume in subvolumes:
         logger.debug(f'Creating Btrfs snapshot for {subvolume.path} subvolume')
 
-        snapshot_path = make_snapshot_path(subvolume.path)
-
         if dry_run:
             continue
 
-        snapshot_subvolume(btrfs_command, subvolume.path, snapshot_path)
+        (snapshot_base_directory, subvolume_directory) = make_snapshot_base_path(subvolume.path)
+
+        try:
+            # The subvolume path components are included so that the snapshot ends up in the Borg
+            # archive at the "original" subvolume path.
+            snapshot_path = os.path.join(
+                # The "root" special case is to avoid a collision between the existing snapshot base
+                # directory and the actual snapshot path.
+                snapshot_base_directory.proc_path,
+                subvolume.path.strip(os.path.sep) or 'root',
+            )
+
+            snapshot_subvolume(btrfs_command, subvolume_directory.proc_path, snapshot_path)
+        finally:
+            os.close(subvolume_directory.file_descriptor)
 
         for pattern in subvolume.contained_patterns:
             snapshot_pattern = make_borg_snapshot_pattern(
-                subvolume.path, pattern, working_directory
+                snapshot_base_directory.proc_path, pattern, working_directory
             )
             borgmatic.hooks.data_source.config.replace_pattern(patterns, pattern, snapshot_pattern)
 
         borgmatic.hooks.data_source.config.inject_pattern(
-            patterns, make_snapshot_exclude_pattern(subvolume.path)
+            patterns, make_snapshot_exclude_pattern(snapshot_path)
         )
 
     return []
@@ -366,7 +459,8 @@ def delete_snapshot(btrfs_command, snapshot_path):  # pragma: no cover
             snapshot_path,
         ),
         output_log_level=logging.DEBUG,
-        close_fds=True,
+        # Necessary for any "/proc/self/fd/..." snapshot paths to work.
+        close_fds=False,
     )
 
 
@@ -398,39 +492,54 @@ def remove_data_source_dumps(hook_config, config, borgmatic_runtime_directory, p
     # Reversing the sorted subvolumes ensures that we remove longer paths of child subvolumes before
     # the shorter paths of parent subvolumes.
     for subvolume in reversed(all_subvolumes):
-        subvolume_snapshots_glob = borgmatic.config.paths.replace_temporary_subdirectory_with_glob(
-            os.path.normpath(make_snapshot_path(subvolume.path)),
-            temporary_directory_prefix=BORGMATIC_SNAPSHOT_PREFIX,
-        )
+        try:
+            (snapshot_base_directory, subvolume_directory) = make_snapshot_base_path(
+                subvolume.path, already_exists=True
+            )
+        except FileNotFoundError:
+            continue
 
-        logger.debug(
-            f'Looking for snapshots to remove in {subvolume_snapshots_glob}{dry_run_label}',
-        )
+        try:
+            subvolume_path_fragment = subvolume.path.strip(os.path.sep) or 'root'
+            snapshot_path = os.path.join(snapshot_base_directory.proc_path, subvolume_path_fragment)
 
-        for snapshot_path in glob.glob(subvolume_snapshots_glob):
-            if not os.path.isdir(snapshot_path):
-                continue
+            logger.debug(
+                f'Looking for snapshots to remove at {snapshot_path}{dry_run_label}',
+            )
 
             logger.debug(f'Deleting Btrfs snapshot {snapshot_path}{dry_run_label}')
 
             if dry_run:
                 continue
 
-            try:
-                delete_snapshot(btrfs_command, snapshot_path)
-            except FileNotFoundError:
-                logger.debug(f'Could not find "{btrfs_command}" command')
-                return
-            except subprocess.CalledProcessError as error:
-                logger.debug(error)
-                return
+            if os.path.isdir(snapshot_path):
+                try:
+                    delete_snapshot(btrfs_command, snapshot_path)
+                except FileNotFoundError:
+                    logger.debug(f'Could not find "{btrfs_command}" command')
+                    return
+                except subprocess.CalledProcessError as error:
+                    logger.debug(error)
+                    return
 
-            # Remove the snapshot parent directory if it still exists. (It might not exist if the
-            # snapshot was for "/".)
-            snapshot_parent_dir = snapshot_path.rsplit(subvolume.path, 1)[0]
+            path_fragment = os.path.dirname(subvolume_path_fragment)
 
-            if os.path.isdir(snapshot_parent_dir):
-                shutil.rmtree(snapshot_parent_dir)
+            # Individually remove each empty directory between the snapshot path and the snapshot
+            # base directory, then remove that too. We're doing this carefully (using file
+            # descriptors, etc.) in order to avoid rename attacks.
+            while path_fragment:
+                with contextlib.suppress(FileNotFoundError):
+                    os.rmdir(path_fragment, dir_fd=snapshot_base_directory.file_descriptor)
+                path_fragment = os.path.dirname(path_fragment)
+
+            with contextlib.suppress(FileNotFoundError):
+                os.rmdir(
+                    BORGMATIC_SNAPSHOT_BASE_DIRECTORY_NAME,
+                    dir_fd=subvolume_directory.file_descriptor,
+                )
+        finally:
+            os.close(snapshot_base_directory.file_descriptor)
+            os.close(subvolume_directory.file_descriptor)
 
 
 def make_data_source_dump_patterns(

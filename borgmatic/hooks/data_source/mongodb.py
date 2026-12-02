@@ -7,6 +7,7 @@ import borgmatic.borg.pattern
 import borgmatic.config.paths
 import borgmatic.hooks.credential.parse
 import borgmatic.hooks.data_source.config
+import borgmatic.hooks.data_source.limits
 from borgmatic.execute import execute_command, execute_command_with_processes
 from borgmatic.hooks.data_source import config as database_config
 from borgmatic.hooks.data_source import dump
@@ -138,7 +139,7 @@ def dump_data_sources(
     dry_run_label = ' (dry run; not actually dumping anything)' if dry_run else ''
 
     logger.info(f'Dumping MongoDB databases{dry_run_label}')
-    dump.raise_number_of_files_resource_limit()
+    borgmatic.hooks.data_source.limits.raise_number_of_files_resource_limit()
 
     processes = []
     dumps_metadata = []

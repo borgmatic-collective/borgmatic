@@ -725,7 +725,9 @@ def execute_command(
     borg_local_path=None,
     borg_exit_codes=None,
     run_to_completion=True,
-    close_fds=False,  # Necessary for passing credentials via anonymous pipe.
+    # Necessary for passing credentials via anonymous pipe, file descriptors from the Btrfs hook,
+    # etc.
+    close_fds=False,
 ):
     '''
     Execute the given command (a sequence of command/argument strings) and log its stdout output at
@@ -784,7 +786,9 @@ def execute_command_and_capture_output(
     working_directory=None,
     borg_local_path=None,
     borg_exit_codes=None,
-    close_fds=False,  # Necessary for passing credentials via anonymous pipe.
+    # Necessary for passing credentials via anonymous pipe, file descriptors from the Btrfs hook,
+    # etc.
+    close_fds=False,
 ):
     '''
     Execute the given command (a sequence of command/argument strings), capturing and returning its
@@ -854,7 +858,9 @@ def execute_command_with_processes(
     working_directory=None,
     borg_local_path=None,
     borg_exit_codes=None,
-    close_fds=False,  # Necessary for passing credentials via anonymous pipe.
+    # Necessary for passing credentials via anonymous pipe, file descriptors from the Btrfs hook,
+    # etc.
+    close_fds=False,
 ):
     '''
     Execute the given command (a sequence of command/argument strings) and log its stdout output at
