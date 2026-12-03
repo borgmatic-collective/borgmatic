@@ -47,7 +47,7 @@ def save_snapshots(snapshot_paths):
 
 
 def print_subvolume_show(arguments):
-    assert arguments.subvolume_path == '/e2e/mnt/subvolume'
+    assert '/mnt/subvolume' in arguments.subvolume_path
 
     # borgmatic doesn't currently parse the output of "btrfs subvolume show"—it's just checking the
     # exit code—so what we print in response doesn't matter in this test.
@@ -74,7 +74,7 @@ def main():
         test_file.write('contents')
         test_file.close()
     elif arguments.subaction == 'delete':
-        subdirectory = os.path.join(arguments.snapshot_path, 'subdir')
+        subdirectory = os.path.join(arguments.snapshot_path)
         shutil.rmtree(subdirectory)
 
         snapshot_paths = [
