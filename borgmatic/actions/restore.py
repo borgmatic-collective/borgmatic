@@ -390,8 +390,7 @@ def get_dumps_to_restore(restore_arguments, dumps_from_archive):
     Dump instances from the archive to restore. As part of this, replace any Dump having a data
     source name of "all" with multiple named Dump instances as appropriate.
 
-    Raise ValueError if any of the requested data source names cannot be found in the archive or if
-    there are multiple archive dump matches for a given requested dump.
+    Raise ValueError if any of the requested data source names cannot be found in the archive.
     '''
     requested_dumps = tuple(
         # Use a dict comprehension as an ordered set.
@@ -400,7 +399,9 @@ def get_dumps_to_restore(restore_arguments, dumps_from_archive):
                 hook_name=(restore_arguments.hook if restore_arguments.hook else UNSPECIFIED),
                 data_source_name=name,
                 hostname=restore_arguments.original_hostname or UNSPECIFIED,
-                port=restore_arguments.original_port,
+                port=UNSPECIFIED
+                if restore_arguments.original_port is None
+                else restore_arguments.original_port,
                 label=restore_arguments.original_label or UNSPECIFIED,
                 container=restore_arguments.original_container or UNSPECIFIED,
             ): None
