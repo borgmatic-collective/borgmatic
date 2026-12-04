@@ -2053,7 +2053,13 @@ def test_validate_planned_backup_paths_returns_special_files():
         lambda arguments, flag: arguments,
     )
     flexmock(module.environment).should_receive('make_environment').and_return(None)
-    flexmock(module).should_receive('execute_command_and_capture_output').and_yield(
+    flexmock(module).should_receive('execute_command_and_capture_output').with_args(
+        ('borg', 'create', '--dry-run', '--list', '--log-json'),
+        working_directory=None,
+        environment=None,
+        borg_local_path=None,
+        borg_exit_codes=None,
+    ).and_yield(
         '+ /dev/foo',
         '- /run/borgmatic/bar',
         '- /dev/baz',

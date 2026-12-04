@@ -11,6 +11,9 @@
    Borg file cache miss on the first Btrfs root subvolume snapshot (Borg 1.x only). Additionally,
    the fixed code may not clean up certain stale snapshots left behind by previous borgmatic
    versions.
+ * #1401: More clearly surface Borg file permission errors during the "create" action. As part of
+   this, borgmatic's "summary:" error output now contains just warnings and errors, not other
+   extraneous logs.
 
 2.2.1
  * #1365: Add support for setting monitoring hook options under each repository, making those hooks

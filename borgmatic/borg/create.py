@@ -71,8 +71,9 @@ def validate_planned_backup_paths(
     hang waiting for them to be consumed.
     '''
     # Omit "--exclude-nodump" from the Borg dry run command, because that flag causes Borg to open
-    # files including any named pipe we've created. And omit "--filter" because that can break the
-    # paths output parsing below such that path lines no longer start with the expected "- ".
+    # files including any named pipe we've created. Omit "--filter" because that can break the paths
+    # output parsing below such that path lines no longer start with the expected "- ". And omit
+    # "--log-json" so we can unconditionally add it back.
     path_lines = execute_command_and_capture_output(
         (
             *flags.omit_flag_and_value(
@@ -84,8 +85,8 @@ def validate_planned_backup_paths(
             ),
             '--dry-run',
             '--list',
+            '--log-json',
         ),
-        capture_stderr=True,
         working_directory=working_directory,
         environment=environment.make_environment(config),
         borg_local_path=local_path,

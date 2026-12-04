@@ -344,7 +344,7 @@ def test_log_outputs_includes_error_output_in_exception():
                 main_process=process,
                 stream_processes=(),
                 exclude_stdouts=(),
-                output_log_level=logging.INFO,
+                output_log_level=logging.ERROR,
                 borg_local_path='borg',
                 borg_exit_codes=None,
             )
@@ -452,7 +452,7 @@ def test_log_outputs_kills_other_processes_and_raises_when_one_errors():
                 main_process=other_process,
                 stream_processes=(process,),
                 exclude_stdouts=(),
-                output_log_level=logging.INFO,
+                output_log_level=logging.ERROR,
                 borg_local_path='borg',
                 borg_exit_codes=None,
             )
@@ -867,7 +867,7 @@ def test_log_outputs_includes_error_output_when_output_spans_multiple_chunks():
                 main_process=process,
                 stream_processes=(),
                 exclude_stdouts=(),
-                output_log_level=logging.INFO,
+                output_log_level=logging.ERROR,
                 borg_local_path='borg',
                 borg_exit_codes=None,
             )

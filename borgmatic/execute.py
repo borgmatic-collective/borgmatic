@@ -235,13 +235,16 @@ def parse_log_line(line, log_level, elevate_stderr, borg_local_path, command):
 def handle_log_record(log_record, last_lines=None):
     '''
     Given a log record to be logged and a rolling list of last lines, append the record's message to
-    the last lines (if given). Then (if the log level is not None), log the record.
+    the last lines (if given and the log level, if set, is warning or above). Then (if the log level is
+    not None), log the record.
 
     Return the log record.
     '''
     log_message = log_record.getMessage()
 
-    if last_lines is not None:
+    # Filter what goes into the last lines to avoid obscuring warnings and errors with lots of
+    # extraneous logs.
+    if last_lines is not None and log_record.levelno and log_record.levelno >= logging.WARNING:
         last_lines.append(log_message)
 
         if len(last_lines) > ERROR_OUTPUT_MAX_LINE_COUNT:

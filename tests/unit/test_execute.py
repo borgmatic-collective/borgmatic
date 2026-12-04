@@ -356,7 +356,7 @@ def test_parse_log_line_with_elevate_stderr_and_warning_prefix_makes_warning_rec
     )
 
 
-def test_handle_log_record_under_max_line_count_appends():
+def test_handle_log_record_with_info_under_max_line_count_ignores_it():
     last_lines = ['last']
     flexmock(module.logger).should_receive('handle').once()
     log_record = flexmock(levelno=module.logging.INFO, getMessage=lambda: 'line')
@@ -369,14 +369,80 @@ def test_handle_log_record_under_max_line_count_appends():
         == log_record
     )
 
+    assert last_lines == ['last']
+
+
+def test_handle_log_record_with_warning_under_max_line_count_appends():
+    last_lines = ['last']
+    flexmock(module.logger).should_receive('handle').once()
+    log_record = flexmock(levelno=module.logging.WARNING, getMessage=lambda: 'line')
+
+    assert (
+        module.handle_log_record(
+            log_record,
+            last_lines,
+        )
+        == log_record
+    )
+
     assert last_lines == ['last', 'line']
 
 
-def test_handle_log_record_over_max_line_count_trims_and_appends():
+def test_handle_log_record_with_error_under_max_line_count_appends():
+    last_lines = ['last']
+    flexmock(module.logger).should_receive('handle').once()
+    log_record = flexmock(levelno=module.logging.ERROR, getMessage=lambda: 'line')
+
+    assert (
+        module.handle_log_record(
+            log_record,
+            last_lines,
+        )
+        == log_record
+    )
+
+    assert last_lines == ['last', 'line']
+
+
+def test_handle_log_record_with_info_over_max_line_count_ignores_it():
     original_last_lines = [str(number) for number in range(module.ERROR_OUTPUT_MAX_LINE_COUNT)]
     last_lines = list(original_last_lines)
     flexmock(module.logger).should_receive('handle').once()
     log_record = flexmock(levelno=module.logging.INFO, getMessage=lambda: 'line')
+
+    assert (
+        module.handle_log_record(
+            log_record,
+            last_lines,
+        )
+        == log_record
+    )
+
+    assert last_lines == original_last_lines
+
+
+def test_handle_log_record_with_warning_over_max_line_count_trims_and_appends():
+    original_last_lines = [str(number) for number in range(module.ERROR_OUTPUT_MAX_LINE_COUNT)]
+    last_lines = list(original_last_lines)
+    flexmock(module.logger).should_receive('handle').once()
+    log_record = flexmock(levelno=module.logging.WARNING, getMessage=lambda: 'line')
+
+    assert (
+        module.handle_log_record(
+            log_record,
+            last_lines,
+        )
+        == log_record
+    )
+
+    assert last_lines == [*original_last_lines[1:], 'line']
+
+
+def test_handle_log_record_with_error_over_max_line_count_trims_and_appends():
+    original_last_lines = [str(number) for number in range(module.ERROR_OUTPUT_MAX_LINE_COUNT)]
+    last_lines = list(original_last_lines)
+    flexmock(module.logger).should_receive('handle').once()
+    log_record = flexmock(levelno=module.logging.ERROR, getMessage=lambda: 'line')
 
     assert (
         module.handle_log_record(
