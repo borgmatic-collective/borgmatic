@@ -43,12 +43,18 @@ def normalize_member_path(path):
     Given a member path from a tarball, normalize it, collapsing "." and ".." path components where
     possible.
 
-    Return the normalized result. Raise if the normalized path is still unsafe, e.g. if it's an
-    absolute path or starts with ".." even after normalization. Such a path is unsafe because when
-    joining the member path together with a parent destination path, it effectively creates an
-    "escape" from that parent.
+    Return the normalized result.
+
+    Raise if the normalized path is still unsafe, e.g. if it's an absolute path or starts with ".."
+    even after normalization. Such a path is unsafe because when joining the member path together
+    with a parent destination path, it effectively creates an "escape" from that parent.
+
+    Also raise if the path isn't a string.
     '''
-    normalized = os.path.normpath(path)
+    try:
+        normalized = os.path.normpath(path)
+    except TypeError:
+        raise ValueError('Invalid tarball member path')
 
     if normalized == '.':
         return normalized
@@ -536,6 +542,36 @@ def strip_member_path_prefix(member_path):
     return None
 
 
+EXPECTED_MANIFEST_KEYS = set(tarfile.TarInfo().get_info())
+
+
+def apply_manifest_to_member(member, manifest_entry):
+    '''
+    Given a tarball member as a tarfile.Tarinfo instance and the corresponding entry from a tarball
+    manifest as a dict, set each key/value from the manifest into the tarball member. This is the
+    magic that takes an exported tarball from a Borg archive and rewrites it to correct all the
+    modification times, file modes, ownerships, etc. It also puts back symlinks, hardlinks, special
+    files, etc. that aren't represented properly in the Borg archive due to limitations during the
+    "create".
+
+    Raise ValueError if there is an invalid key in the tarball manifest, a tarball member path is
+    invalid, or a member type is invalid.
+    '''
+    for key, value in manifest_entry.items():
+        if key not in EXPECTED_MANIFEST_KEYS:
+            raise ValueError(f'Invalid tarball manifest key "{key}"')
+
+        if key == 'name':
+            setattr(member, key, normalize_member_path(value))
+        elif key == 'type':
+            try:
+                setattr(member, key, bytes([value]))
+            except (TypeError, ValueError):
+                raise ValueError('Invalid tarball manifest value for "type"')
+        else:
+            setattr(member, key, value)
+
+
 EXTENSION_TO_TARFILE_COMPRESSION = {
     'gz': 'gz',
     'tgz': 'gz',
@@ -564,6 +600,9 @@ def restore_data_source_dump(
     this tarball, connection parameters (ignored), and the borgmatic runtime directory, restore a
     tarball from the given extract stream using the given manifest data. If this is a dry run, then
     don't actually restore anything.
+
+    Raise ValueError if the tarball compression is unknown, a key or value in the manifest is
+    invalid, or an error occurs when exporting the tarball from the Borg archive.
     '''
     destination_path = connection_params.get('restore_path') or data_source.get(
         'restore_path',
@@ -579,6 +618,7 @@ def restore_data_source_dump(
             logger.warning(f'Replacing existing tarball at {destination_path}')
 
     file_extension = destination_path.split('.')[-1]
+
     try:
         compression = EXTENSION_TO_TARFILE_COMPRESSION[file_extension.lower()]
     except KeyError:
@@ -627,14 +667,7 @@ def restore_data_source_dump(
                     if manifest_entry is None:
                         continue
 
-                    # Set each key/value from the manifest into the tarball member. This is the magic that
-                    # takes an exported tarball from a Borg archive and rewrites it to correct all the
-                    # modification times, file modes, ownerships, etc. It also puts back symlinks,
-                    # hardlinks, special files, etc. that aren't represented properly in the Borg archive
-                    # due to limitations during the "create".
-                    for key, value in manifest_entry.items():
-                        setattr(member, key, bytes([value]) if key == 'type' else value)
-
+                    apply_manifest_to_member(member, manifest_entry)
                     destination_tar.addfile(
                         member, exported_tar.extractfile(member) if member.isfile() else None
                     )

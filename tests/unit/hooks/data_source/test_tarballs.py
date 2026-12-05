@@ -27,6 +27,18 @@ def test_normalize_member_path_normalizes_allowed_paths(path, expected_result):
 @pytest.mark.parametrize(
     'path',
     (
+        1337,
+        None,
+    ),
+)
+def test_normalize_member_path_with_invalid_path_raises(path):
+    with pytest.raises(ValueError):
+        assert module.normalize_member_path(path)
+
+
+@pytest.mark.parametrize(
+    'path',
+    (
         '/foo/bar/baz',
         '../foo/bar/baz',
     ),
@@ -649,6 +661,54 @@ def test_strip_member_path_prefix_without_prefix_strips_nothing():
     assert module.strip_member_path_prefix('foo/bar/baz.txt') is None
 
 
+def test_apply_manifest_to_member_sets_multiple_values_into_member():
+    flexmock(module).should_receive('normalize_member_path').replace_with(lambda path: path)
+    member = flexmock(name='original', type=63, mode=0o666)
+    manifest_entry = {'name': 'foo.txt', 'type': 53, 'mode': 0o555}
+
+    module.apply_manifest_to_member(member, manifest_entry)
+
+    assert member.name == 'foo.txt'
+    assert member.type == b'5'
+    assert member.mode == 0o555
+
+
+def test_apply_manifest_to_member_with_invalid_manifest_key_raises():
+    flexmock(module).should_receive('normalize_member_path').replace_with(lambda path: path)
+    member = flexmock(name='original', type=63, mode=0o666)
+    manifest_entry = {'name': 'foo.txt', 'type': 53, 'pax_headers': 'hmm'}
+
+    with pytest.raises(ValueError):
+        module.apply_manifest_to_member(member, manifest_entry)
+
+
+def test_apply_manifest_to_member_with_invalid_manifest_member_path_raises():
+    flexmock(module).should_receive('normalize_member_path').and_raise(ValueError)
+    member = flexmock(name='original', type=63, mode=0o666)
+    manifest_entry = {'name': 'foo.txt', 'type': 53, 'mode': 0o555}
+
+    with pytest.raises(ValueError):
+        module.apply_manifest_to_member(member, manifest_entry)
+
+
+def test_apply_manifest_to_member_with_invalid_manifest_type_raises():
+    flexmock(module).should_receive('normalize_member_path').replace_with(lambda path: path)
+    member = flexmock(name='original', type=63, mode=0o666)
+    manifest_entry = {'name': 'foo.txt', 'type': 'hmmm', 'mode': 0o555}
+
+    with pytest.raises(ValueError):
+        module.apply_manifest_to_member(member, manifest_entry)
+
+
+def test_apply_manifest_to_member_with_out_of_range_manifest_type_raises():
+    flexmock(module).should_receive('normalize_member_path').replace_with(lambda path: path)
+    member = flexmock(name='original', type=63, mode=0o666)
+    manifest_entry = {'name': 'foo.txt', 'type': 257, 'mode': 0o555}
+
+    with pytest.raises(ValueError):
+        module.apply_manifest_to_member(member, manifest_entry)
+
+
 def test_restore_data_source_dump_exports_and_rewrites_and_saves_tarball():
     flexmock(module.os).should_receive('remove')
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
@@ -657,11 +717,17 @@ def test_restore_data_source_dump_exports_and_rewrites_and_saves_tarball():
     )
     flexmock(module.borgmatic.execute).should_receive('log_outputs').and_return(flexmock())
     source_members = [
-        flexmock(name='dir', key='original1', isfile=lambda: False),
-        flexmock(name='dir/foo.txt', key='original2', isfile=lambda: True),
+        flexmock(name='dir', isfile=lambda: False),
+        flexmock(name='dir/foo.txt', isfile=lambda: True),
     ]
     source_tar = flexmock()
     source_tar.should_receive('__iter__').and_return(iter(source_members))
+    flexmock(module).should_receive('apply_manifest_to_member').with_args(
+        source_members[0], object
+    ).once()
+    flexmock(module).should_receive('apply_manifest_to_member').with_args(
+        source_members[1], object
+    ).once()
     source_tar.should_receive('extractfile').with_args(
         source_members[0]
     ).never()  # Directories are skipped.
@@ -691,17 +757,12 @@ def test_restore_data_source_dump_exports_and_rewrites_and_saves_tarball():
         dry_run=False,
         extract_process=flexmock(),
         manifest={
-            'dir': {'type': 53, 'key': 'value1'},
-            'dir/foo.txt': {'type': 53, 'key': 'value2'},
+            'dir': {'type': 53, 'name': 'dir'},
+            'dir/foo.txt': {'type': 53, 'name': 'dir/foo.txt'},
         },
         connection_params={},
         borgmatic_runtime_directory=flexmock(),
     )
-
-    assert source_members[0].type == b'5'
-    assert source_members[0].key == 'value1'
-    assert source_members[1].type == b'5'
-    assert source_members[1].key == 'value2'
 
 
 def test_restore_data_source_dump_prefers_restore_path_to_path():
@@ -712,11 +773,17 @@ def test_restore_data_source_dump_prefers_restore_path_to_path():
     )
     flexmock(module.borgmatic.execute).should_receive('log_outputs').and_return(flexmock())
     source_members = [
-        flexmock(name='dir', key='original1', isfile=lambda: False),
-        flexmock(name='dir/foo.txt', key='original2', isfile=lambda: True),
+        flexmock(name='dir', isfile=lambda: False),
+        flexmock(name='dir/foo.txt', isfile=lambda: True),
     ]
     source_tar = flexmock()
     source_tar.should_receive('__iter__').and_return(iter(source_members))
+    flexmock(module).should_receive('apply_manifest_to_member').with_args(
+        source_members[0], object
+    ).once()
+    flexmock(module).should_receive('apply_manifest_to_member').with_args(
+        source_members[1], object
+    ).once()
     source_tar.should_receive('extractfile').with_args(
         source_members[0]
     ).never()  # Directories are skipped.
@@ -746,17 +813,12 @@ def test_restore_data_source_dump_prefers_restore_path_to_path():
         dry_run=False,
         extract_process=flexmock(),
         manifest={
-            'dir': {'type': 53, 'key': 'value1'},
-            'dir/foo.txt': {'type': 53, 'key': 'value2'},
+            'dir': {'type': 53, 'name': 'dir'},
+            'dir/foo.txt': {'type': 53, 'name': 'dir/foo.txt'},
         },
         connection_params={},
         borgmatic_runtime_directory=flexmock(),
     )
-
-    assert source_members[0].type == b'5'
-    assert source_members[0].key == 'value1'
-    assert source_members[1].type == b'5'
-    assert source_members[1].key == 'value2'
 
 
 def test_restore_data_source_dump_prefers_connection_params_restore_path_to_configuration_restore_path():
@@ -767,11 +829,17 @@ def test_restore_data_source_dump_prefers_connection_params_restore_path_to_conf
     )
     flexmock(module.borgmatic.execute).should_receive('log_outputs').and_return(flexmock())
     source_members = [
-        flexmock(name='dir', key='original1', isfile=lambda: False),
-        flexmock(name='dir/foo.txt', key='original2', isfile=lambda: True),
+        flexmock(name='dir', isfile=lambda: False),
+        flexmock(name='dir/foo.txt', isfile=lambda: True),
     ]
     source_tar = flexmock()
     source_tar.should_receive('__iter__').and_return(iter(source_members))
+    flexmock(module).should_receive('apply_manifest_to_member').with_args(
+        source_members[0], object
+    ).once()
+    flexmock(module).should_receive('apply_manifest_to_member').with_args(
+        source_members[1], object
+    ).once()
     source_tar.should_receive('extractfile').with_args(
         source_members[0]
     ).never()  # Directories are skipped.
@@ -801,17 +869,12 @@ def test_restore_data_source_dump_prefers_connection_params_restore_path_to_conf
         dry_run=False,
         extract_process=flexmock(),
         manifest={
-            'dir': {'type': 53, 'key': 'value1'},
-            'dir/foo.txt': {'type': 53, 'key': 'value2'},
+            'dir': {'type': 53, 'name': 'dir'},
+            'dir/foo.txt': {'type': 53, 'name': 'dir/foo.txt'},
         },
         connection_params={'restore_path': 'foo-connection-restore.tar.gz'},
         borgmatic_runtime_directory=flexmock(),
     )
-
-    assert source_members[0].type == b'5'
-    assert source_members[0].key == 'value1'
-    assert source_members[1].type == b'5'
-    assert source_members[1].key == 'value2'
 
 
 def test_restore_data_source_dump_with_missing_tarball_exports_and_rewrites_and_saves_tarball():
@@ -822,11 +885,17 @@ def test_restore_data_source_dump_with_missing_tarball_exports_and_rewrites_and_
     )
     flexmock(module.borgmatic.execute).should_receive('log_outputs').and_return(flexmock())
     exported_members = [
-        flexmock(name='dir', key='original1', isfile=lambda: False),
-        flexmock(name='dir/foo.txt', key='original2', isfile=lambda: True),
+        flexmock(name='dir', isfile=lambda: False),
+        flexmock(name='dir/foo.txt', isfile=lambda: True),
     ]
     exported_tar = flexmock()
     exported_tar.should_receive('__iter__').and_return(iter(exported_members))
+    flexmock(module).should_receive('apply_manifest_to_member').with_args(
+        exported_members[0], object
+    ).once()
+    flexmock(module).should_receive('apply_manifest_to_member').with_args(
+        exported_members[1], object
+    ).once()
     exported_tar.should_receive('extractfile').with_args(
         exported_members[0]
     ).never()  # Directories are skipped.
@@ -856,17 +925,12 @@ def test_restore_data_source_dump_with_missing_tarball_exports_and_rewrites_and_
         dry_run=False,
         extract_process=flexmock(),
         manifest={
-            'dir': {'type': 53, 'key': 'value1'},
-            'dir/foo.txt': {'type': 53, 'key': 'value2'},
+            'dir': {'type': 53, 'name': 'dir'},
+            'dir/foo.txt': {'type': 53, 'name': 'dir/foo.txt'},
         },
         connection_params={},
         borgmatic_runtime_directory=flexmock(),
     )
-
-    assert exported_members[0].type == b'5'
-    assert exported_members[0].key == 'value1'
-    assert exported_members[1].type == b'5'
-    assert exported_members[1].key == 'value2'
 
 
 def test_restore_data_source_dump_with_dry_run_skips_tarball_remove_and_write():
@@ -877,11 +941,17 @@ def test_restore_data_source_dump_with_dry_run_skips_tarball_remove_and_write():
     )
     flexmock(module.borgmatic.execute).should_receive('log_outputs').and_return(flexmock())
     exported_members = [
-        flexmock(name='dir', key='original1', isfile=lambda: False),
-        flexmock(name='dir/foo.txt', key='original2', isfile=lambda: True),
+        flexmock(name='dir', isfile=lambda: False),
+        flexmock(name='dir/foo.txt', isfile=lambda: True),
     ]
     exported_tar = flexmock()
     exported_tar.should_receive('__iter__').and_return(iter(exported_members))
+    flexmock(module).should_receive('apply_manifest_to_member').with_args(
+        exported_members[0], object
+    ).once()
+    flexmock(module).should_receive('apply_manifest_to_member').with_args(
+        exported_members[1], object
+    ).once()
     exported_tar.should_receive('extractfile').with_args(
         exported_members[0]
     ).never()  # Directories are skipped.
@@ -916,17 +986,12 @@ def test_restore_data_source_dump_with_dry_run_skips_tarball_remove_and_write():
         dry_run=True,
         extract_process=flexmock(),
         manifest={
-            'dir': {'type': 53, 'key': 'value1'},
-            'dir/foo.txt': {'type': 53, 'key': 'value2'},
+            'dir': {'type': 53, 'name': 'dir'},
+            'dir/foo.txt': {'type': 53, 'name': 'dir/foo.txt'},
         },
         connection_params={},
         borgmatic_runtime_directory=flexmock(),
     )
-
-    assert exported_members[0].type == b'5'
-    assert exported_members[0].key == 'value1'
-    assert exported_members[1].type == b'5'
-    assert exported_members[1].key == 'value2'
 
 
 def test_restore_data_source_dump_with_no_compression_exports_and_rewrites_and_saves_tarball():
@@ -937,11 +1002,17 @@ def test_restore_data_source_dump_with_no_compression_exports_and_rewrites_and_s
     )
     flexmock(module.borgmatic.execute).should_receive('log_outputs').and_return(flexmock())
     exported_members = [
-        flexmock(name='dir', key='original1', isfile=lambda: False),
-        flexmock(name='dir/foo.txt', key='original2', isfile=lambda: True),
+        flexmock(name='dir', isfile=lambda: False),
+        flexmock(name='dir/foo.txt', isfile=lambda: True),
     ]
     exported_tar = flexmock()
     exported_tar.should_receive('__iter__').and_return(iter(exported_members))
+    flexmock(module).should_receive('apply_manifest_to_member').with_args(
+        exported_members[0], object
+    ).once()
+    flexmock(module).should_receive('apply_manifest_to_member').with_args(
+        exported_members[1], object
+    ).once()
     exported_tar.should_receive('extractfile').with_args(
         exported_members[0]
     ).never()  # Directories are skipped.
@@ -971,17 +1042,12 @@ def test_restore_data_source_dump_with_no_compression_exports_and_rewrites_and_s
         dry_run=False,
         extract_process=flexmock(),
         manifest={
-            'dir': {'type': 53, 'key': 'value1'},
-            'dir/foo.txt': {'type': 53, 'key': 'value2'},
+            'dir': {'type': 53, 'name': 'dir'},
+            'dir/foo.txt': {'type': 53, 'name': 'dir/foo.txt'},
         },
         connection_params={},
         borgmatic_runtime_directory=flexmock(),
     )
-
-    assert exported_members[0].type == b'5'
-    assert exported_members[0].key == 'value1'
-    assert exported_members[1].type == b'5'
-    assert exported_members[1].key == 'value2'
 
 
 def test_restore_data_source_dump_with_unknown_compression_raises():
@@ -999,8 +1065,8 @@ def test_restore_data_source_dump_with_unknown_compression_raises():
             dry_run=False,
             extract_process=flexmock(),
             manifest={
-                'dir': {'type': 53, 'key': 'value1'},
-                'dir/foo.txt': {'type': 53, 'key': 'value2'},
+                'dir': {'type': 53, 'name': 'dir'},
+                'dir/foo.txt': {'type': 53, 'name': 'dir/foo.txt'},
             },
             connection_params={},
             borgmatic_runtime_directory=flexmock(),
@@ -1015,12 +1081,18 @@ def test_restore_data_source_dump_with_exported_member_missing_from_manifest_ski
     )
     flexmock(module.borgmatic.execute).should_receive('log_outputs').and_return(flexmock())
     exported_members = [
-        flexmock(name='dir', key='original1', isfile=lambda: False),
-        flexmock(name='dir/foo.txt', key='original2', isfile=lambda: True),
-        flexmock(name='missing', key='original', isfile=lambda: True),
+        flexmock(name='dir', isfile=lambda: False),
+        flexmock(name='dir/foo.txt', isfile=lambda: True),
+        flexmock(name='missing', isfile=lambda: True),
     ]
     exported_tar = flexmock()
     exported_tar.should_receive('__iter__').and_return(iter(exported_members))
+    flexmock(module).should_receive('apply_manifest_to_member').with_args(
+        exported_members[0], object
+    ).once()
+    flexmock(module).should_receive('apply_manifest_to_member').with_args(
+        exported_members[1], object
+    ).once()
     exported_tar.should_receive('extractfile').with_args(
         exported_members[0]
     ).never()  # Directories are skipped.
@@ -1051,17 +1123,12 @@ def test_restore_data_source_dump_with_exported_member_missing_from_manifest_ski
         dry_run=False,
         extract_process=flexmock(),
         manifest={
-            'dir': {'type': 53, 'key': 'value1'},
-            'dir/foo.txt': {'type': 53, 'key': 'value2'},
+            'dir': {'type': 53, 'name': 'dir'},
+            'dir/foo.txt': {'type': 53, 'name': 'dir/foo.txt'},
         },
         connection_params={},
         borgmatic_runtime_directory=flexmock(),
     )
-
-    assert exported_members[0].type == b'5'
-    assert exported_members[0].key == 'value1'
-    assert exported_members[1].type == b'5'
-    assert exported_members[1].key == 'value2'
 
 
 @pytest.mark.parametrize(
@@ -1092,8 +1159,8 @@ def test_restore_data_source_dump_with_caught_error_raises(error):
             dry_run=False,
             extract_process=flexmock(),
             manifest={
-                'dir': {'type': 53, 'key': 'value1'},
-                'dir/foo.txt': {'type': 53, 'key': 'value2'},
+                'dir': {'type': 53, 'name': 'dir'},
+                'dir/foo.txt': {'type': 53, 'name': 'dir/foo.txt'},
             },
             connection_params={},
             borgmatic_runtime_directory=flexmock(),
