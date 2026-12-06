@@ -88,10 +88,10 @@ tox
 
 That runs tests against all supported versions of Python, which takes a while.
 So if you'd only like to run tests against a single version of Python, e.g.
-Python 3.13:
+Python 3.15:
 
 ```bash
-tox -e py313
+tox -e py315
 ```
 
 

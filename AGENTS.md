@@ -26,3 +26,4 @@ codebase, answering questions about the code, etc.
 - **Borg integration**: `borgmatic/borg/` (Borg-specific code for actions)
 - **hooks**: `borgmatic/hooks/` (data sources, monitoring, credentials)
 - **additional architecture documentation**: `docs/reference/source-code.md`
+- **how to run tests, etc.**: `docs/how-to/develop-on-borgmatic.md`
