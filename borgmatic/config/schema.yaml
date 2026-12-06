@@ -504,6 +504,7 @@ properties:
               treat_as: error
     umask:
         type: integer
+        minimum: 0
         description: |
             Umask used for when executing Borg or calling hooks. Defaults to
             0077 for Borg or the umask that borgmatic is run with for hooks.

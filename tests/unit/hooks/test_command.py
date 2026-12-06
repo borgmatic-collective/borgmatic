@@ -215,14 +215,24 @@ def test_execute_hooks_invokes_each_hook_and_command():
     )
 
 
-def test_execute_hooks_with_umask_sets_that_umask():
+@pytest.mark.parametrize(
+    'original_umask,command_umask,command_umask_integer',
+    ((0o022, 0o077, 77), (0o000, 0o077, 77), (0o022, 0o000, 0)),
+)
+def test_execute_hooks_with_umask_sets_that_umask_and_restores_original(
+    original_umask,
+    command_umask,
+    command_umask_integer,
+):
     flexmock(module.borgmatic.logger).should_receive('add_custom_log_levels')
     flexmock(module.logging).ANSWER = LOGGING_ANSWER
     flexmock(module).should_receive('interpolate_context').replace_with(
         lambda hook_description, command, context: command,
     )
-    flexmock(module.os).should_receive('umask').with_args(0o77).and_return(0o22).once()
-    flexmock(module.os).should_receive('umask').with_args(0o22).once()
+    flexmock(module.os).should_receive('umask').with_args(command_umask).and_return(
+        original_umask
+    ).once()
+    flexmock(module.os).should_receive('umask').with_args(original_umask).once()
     flexmock(module).should_receive('make_environment').and_return({})
     flexmock(module.borgmatic.execute).should_receive('execute_command').with_args(
         ['foo'],
@@ -235,7 +245,7 @@ def test_execute_hooks_with_umask_sets_that_umask():
 
     module.execute_hooks(
         [{'before': 'create', 'run': ['foo']}],
-        umask=77,
+        umask=command_umask_integer,
         working_directory=None,
         dry_run=False,
     )

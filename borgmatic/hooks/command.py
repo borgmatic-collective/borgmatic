@@ -159,7 +159,7 @@ def execute_hooks(command_hooks, umask, working_directory, dry_run, **context): 
                 f'Running {len(commands)} commands for {description} hook{dry_run_label}',
             )
 
-        if umask:
+        if umask is not None:
             parsed_umask = int(str(umask), 8)
             logger.debug(f'Setting hook umask to {oct(parsed_umask)}')
             original_umask = os.umask(parsed_umask)
@@ -182,7 +182,7 @@ def execute_hooks(command_hooks, umask, working_directory, dry_run, **context): 
                     close_fds=True,
                 )
         finally:
-            if original_umask:
+            if original_umask is not None:
                 os.umask(original_umask)
 
 
