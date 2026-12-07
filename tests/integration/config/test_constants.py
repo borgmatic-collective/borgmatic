@@ -48,6 +48,12 @@ def test_apply_constants_with_empty_constants_passes_through_value():
         (r'\{unknown\}', '{unknown}'),
         ({'run': r'\{foo\}'}, {'run': r'\{foo\}'}),
         ({'run': r'\{unknown\}'}, {'run': r'\{unknown\}'}),
+        (r'\{foo}', '{foo}'),
+        (r'{foo\}', '{foo}'),
+        (r'\{unknown}', '{unknown}'),
+        (r'{unknown\}', '{unknown}'),
+        ({'run': r'\{foo}'}, {'run': r'\{foo}'}),
+        ({'run': r'{unknown\}'}, {'run': r'{unknown\}'}),
     ),
 )
 def test_apply_constants_makes_string_substitutions(value, expected_value):

@@ -38,8 +38,8 @@ def resolve_variable(match, context, hook_description):
     interpolated, a context dict, and a description of the current command hook, lookup the matched
     variable name within the given context and return its value.
 
-    If the match is escaped with backslashes, then instead of resolving the variable's value, strip
-    off the backslashing and return the literal value.
+    If the match is escaped on either side with backslashes, then instead of resolving the
+    variable's value, strip off the backslashing and return the literal value.
 
     If the variable name isn't found in the given context (and isn't a Borg placeholder), then
     warn and return the literal value.
@@ -48,7 +48,7 @@ def resolve_variable(match, context, hook_description):
 
     # The would-be variable is escaped, so strip off the escaping and return the result without
     # resolving the name.
-    if match.group('left_escape') and match.group('right_escape'):
+    if match.group('left_escape') or match.group('right_escape'):
         return '{' + name + '}'
 
     value = context.get(name)

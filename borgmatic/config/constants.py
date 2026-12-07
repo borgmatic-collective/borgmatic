@@ -32,8 +32,8 @@ def resolve_constant(match, constants, command_hook):
     interpolated, a constants dict, and whether this is for a command hook, lookup the matched
     constant name within the given constants and return its value.
 
-    If the match is escaped with backslashes, then instead of resolving the variable's value, strip
-    off the backslashing and return the literal value.
+    If the match is escaped on either side with backslashes, then instead of resolving the
+    variable's value, strip off the backslashing and return the literal value.
 
     If the variable name isn't found in the given constants, then return the literal value.
     '''
@@ -43,7 +43,7 @@ def resolve_constant(match, constants, command_hook):
     # resolving the name—unless this is for a command hook, in which case just return the literal
     # string. That way, subsequent variable interpolation will still see the string as escaped
     # instead of trying to interpolate it.
-    if match.group('left_escape') and match.group('right_escape'):
+    if match.group('left_escape') or match.group('right_escape'):
         if command_hook:
             return match.group(0)
 

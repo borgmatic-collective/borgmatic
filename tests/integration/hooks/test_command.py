@@ -37,8 +37,15 @@ def test_interpolate_context_escapes_interpolated_variables():
     )
 
 
-def test_interpolate_context_strips_backslashed_names_and_does_not_intepolate_them():
+def test_interpolate_context_strips_backslashed_names_and_does_not_interpolate_them():
     command = r'ls \{foo\}\{baz\} \{baz\}'
+    context = {'foo': 'bar', 'baz': 'quux'}
+
+    assert module.interpolate_context('pre-backup', command, context) == 'ls {foo}{baz} {baz}'
+
+
+def test_interpolate_context_strips_partially_backslashed_names_and_does_not_interpolate_them():
+    command = r'ls \{foo}\{baz} {baz\}'
     context = {'foo': 'bar', 'baz': 'quux'}
 
     assert module.interpolate_context('pre-backup', command, context) == 'ls {foo}{baz} {baz}'
