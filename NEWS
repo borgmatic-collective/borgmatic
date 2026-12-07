@@ -1,4 +1,8 @@
 2.2.2.dev0
+ * #1180: Fix the systemd credentials hook to properly support multiple credentials even when run
+   outside of a systemd service. The fix includes a new opt-in "encrypted_credentials_id" option.
+   See the documentation for more information:
+   https://torsion.org/borgmatic/reference/configuration/credentials/systemd/
  * #1394: Fix the "restore" action to match and restore a configured database even if its port isn't
    specified on the command-line.
  * #1397: Fix the "spot" check to consider broken symlinks and symlinks to directories when
