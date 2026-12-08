@@ -304,10 +304,13 @@ def make_snapshot_exclude_pattern(snapshot_path):  # pragma: no cover
     )
 
 
-def make_borg_snapshot_pattern(snapshot_base_path, pattern, working_directory):
+def make_borg_snapshot_pattern(
+    snapshot_base_path, root_subvolume_path_fragment, pattern, working_directory
+):
     '''
-    Given a snapshot base path and a pattern as a borgmatic.borg.pattern.Pattern instance whose path
-    is inside the corresponding subvolume, return a new Pattern with its path rewritten to be in a
+    Given a snapshot base path, a root subvolume path fragment to tack onto it (or empty string), a
+    pattern as a borgmatic.borg.pattern.Pattern instance whose path is inside the corresponding
+    subvolume, and a working directory, return a new Pattern with its path rewritten to be in a
     snapshot path intended for giving to Borg. Use the given working directory in the rewritten path
     if the pattern's path is relative.
 
@@ -323,6 +326,7 @@ def make_borg_snapshot_pattern(snapshot_base_path, pattern, working_directory):
 
     rewritten_path = initial_caret + os.path.join(
         snapshot_base_path,
+        root_subvolume_path_fragment,
         (
             working_directory.lstrip(os.path.sep)
             if working_directory and not os.path.isabs(pattern.path)
@@ -424,9 +428,9 @@ def dump_data_sources(
             # The subvolume path components are included so that the snapshot ends up in the Borg
             # archive at the "original" subvolume path.
             snapshot_path = os.path.join(
+                snapshot_base_directory.proc_path,
                 # The "root" special case is to avoid a collision between the existing snapshot base
                 # directory and the actual snapshot path.
-                snapshot_base_directory.proc_path,
                 subvolume.path.strip(os.path.sep) or 'root',
             )
 
@@ -436,7 +440,10 @@ def dump_data_sources(
 
         for pattern in subvolume.contained_patterns:
             snapshot_pattern = make_borg_snapshot_pattern(
-                snapshot_base_directory.proc_path, pattern, working_directory
+                snapshot_base_directory.proc_path,
+                'root' if subvolume.path == os.path.sep else '',
+                pattern,
+                working_directory,
             )
             borgmatic.hooks.data_source.config.replace_pattern(patterns, pattern, snapshot_pattern)
 
