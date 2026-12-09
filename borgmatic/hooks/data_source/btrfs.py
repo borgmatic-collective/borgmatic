@@ -430,7 +430,8 @@ def dump_data_sources(
             snapshot_path = os.path.join(
                 snapshot_base_directory.proc_path,
                 # The "root" special case is to avoid a collision between the existing snapshot base
-                # directory and the actual snapshot path.
+                # directory and the actual snapshot path. But since it's part of the snapshot path,
+                # it also has to be added to the rewritten patterns below.
                 subvolume.path.strip(os.path.sep) or 'root',
             )
 
