@@ -545,17 +545,19 @@ def test_make_snapshot_base_path_with_non_matching_base_path_mode_raises():
 
 
 @pytest.mark.parametrize(
-    'snapshot_base_path,pattern,working_directory,expected_pattern',
+    'snapshot_base_path,subvolume_path_fragment,pattern,working_directory,expected_pattern',
     (
         (
             '/proc/self/fd/3',
+            '',
             Pattern('/foo/bar/baz'),
             None,
             Pattern('/proc/self/fd/3/./foo/bar/baz'),
         ),
-        ('/proc/self/fd/3', Pattern('/foo/bar'), None, Pattern('/proc/self/fd/3/./foo/bar')),
+        ('/proc/self/fd/3', '', Pattern('/foo/bar'), None, Pattern('/proc/self/fd/3/./foo/bar')),
         (
             '/proc/self/fd/3',
+            '',
             Pattern('^/foo/bar', Pattern_type.INCLUDE, Pattern_style.REGULAR_EXPRESSION),
             None,
             Pattern(
@@ -566,6 +568,7 @@ def test_make_snapshot_base_path_with_non_matching_base_path_mode_raises():
         ),
         (
             '/proc/self/fd/3',
+            '',
             Pattern('/foo/bar', Pattern_type.INCLUDE, Pattern_style.REGULAR_EXPRESSION),
             None,
             Pattern(
@@ -574,25 +577,34 @@ def test_make_snapshot_base_path_with_non_matching_base_path_mode_raises():
                 Pattern_style.REGULAR_EXPRESSION,
             ),
         ),
-        ('/proc/self/fd/3/root', Pattern('/foo'), None, Pattern('/proc/self/fd/3/root/./foo')),
-        ('/proc/self/fd/3/root', Pattern('/'), None, Pattern('/proc/self/fd/3/root/./')),
+        ('/proc/self/fd/3', 'root', Pattern('/foo'), None, Pattern('/proc/self/fd/3/root/./foo')),
+        ('/proc/self/fd/3', 'root', Pattern('/'), None, Pattern('/proc/self/fd/3/root/./')),
         (
             '/proc/self/fd/3',
+            '',
             Pattern('/foo/bar/./baz'),
             None,
             Pattern('/proc/self/fd/3/foo/bar/./baz'),
         ),
-        ('/proc/self/fd/3/root', Pattern('/./'), None, Pattern('/proc/self/fd/3/root/./')),
-        ('/proc/self/fd/3/root', Pattern('./'), None, Pattern('/proc/self/fd/3/root/./')),
-        ('/proc/self/fd/3/root', Pattern('foo'), '/mnt', Pattern('/proc/self/fd/3/root/mnt/./foo')),
+        ('/proc/self/fd/3', 'root', Pattern('/./'), None, Pattern('/proc/self/fd/3/root/./')),
+        ('/proc/self/fd/3', 'root', Pattern('./'), None, Pattern('/proc/self/fd/3/root/./')),
         (
-            '/proc/self/fd/3/root',
+            '/proc/self/fd/3',
+            'root',
+            Pattern('foo'),
+            '/mnt',
+            Pattern('/proc/self/fd/3/root/mnt/./foo'),
+        ),
+        (
+            '/proc/self/fd/3',
+            'root',
             Pattern('/foo/bar'),
             '/mnt',
             Pattern('/proc/self/fd/3/root/./foo/bar'),
         ),
         (
-            '/proc/self/fd/3/root',
+            '/proc/self/fd/3',
+            'root',
             Pattern('/mnt/bar'),
             '/mnt',
             Pattern('/proc/self/fd/3/root/./mnt/bar'),
@@ -601,12 +613,15 @@ def test_make_snapshot_base_path_with_non_matching_base_path_mode_raises():
 )
 def test_make_borg_snapshot_pattern_includes_slashdot_hack_and_stripped_pattern_path(
     snapshot_base_path,
+    subvolume_path_fragment,
     pattern,
     working_directory,
     expected_pattern,
 ):
     assert (
-        module.make_borg_snapshot_pattern(snapshot_base_path, pattern, working_directory)
+        module.make_borg_snapshot_pattern(
+            snapshot_base_path, subvolume_path_fragment, pattern, working_directory
+        )
         == expected_pattern
     )
 
@@ -667,11 +682,13 @@ def test_dump_data_sources_snapshots_each_subvolume_and_replaces_patterns():
     )
     flexmock(module).should_receive('make_borg_snapshot_pattern').with_args(
         '/proc/self/fd/4',
+        '',
         object,
         working_directory=None,
     ).and_return(Pattern('/proc/self/fd/4/mnt/subvol1'))
     flexmock(module).should_receive('make_borg_snapshot_pattern').with_args(
         '/proc/self/fd/6',
+        '',
         object,
         working_directory=None,
     ).and_return(Pattern('/proc/self/fd/6/mnt/subvol2'))
@@ -758,6 +775,7 @@ def test_dump_data_sources_with_root_subvolume_special_cases_its_snapshot_path()
     )
     flexmock(module).should_receive('make_borg_snapshot_pattern').with_args(
         '/proc/self/fd/4',
+        'root',
         object,
         working_directory=None,
     ).and_return(Pattern('/proc/self/fd/4/root'))
@@ -828,6 +846,7 @@ def test_dump_data_sources_uses_custom_btrfs_command_in_commands():
     )
     flexmock(module).should_receive('make_borg_snapshot_pattern').with_args(
         '/proc/self/fd/4',
+        '',
         object,
         working_directory=None,
     ).and_return(Pattern('/proc/self/fd/4/mnt/subvol1'))
@@ -905,6 +924,7 @@ def test_dump_data_sources_with_findmnt_command_warns():
     )
     flexmock(module).should_receive('make_borg_snapshot_pattern').with_args(
         '/proc/self/fd/4',
+        '',
         object,
         working_directory=None,
     ).and_return(Pattern('/proc/self/fd/4/mnt/subvol1'))

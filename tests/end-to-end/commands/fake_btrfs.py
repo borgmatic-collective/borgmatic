@@ -1,5 +1,4 @@
 import argparse
-import json
 import os
 import shutil
 import sys
@@ -22,9 +21,6 @@ def parse_arguments(*unparsed_arguments):
     delete_parser = subvolume_subparser.add_parser('delete')
     delete_parser.add_argument('snapshot_path')
 
-    ensure_deleted_parser = subvolume_subparser.add_parser('ensure_deleted')
-    ensure_deleted_parser.add_argument('snapshot_path')
-
     property_parser = action_parsers.add_parser('property')
     property_subparser = property_parser.add_subparsers(dest='subaction')
     get_parser = property_subparser.add_parser('get')
@@ -35,20 +31,7 @@ def parse_arguments(*unparsed_arguments):
     return (global_parser, global_parser.parse_args(unparsed_arguments))
 
 
-def load_snapshots():
-    try:
-        return json.load(open('/tmp/fake_btrfs.json'))
-    except FileNotFoundError:
-        return []
-
-
-def save_snapshots(snapshot_paths):
-    json.dump(snapshot_paths, open('/tmp/fake_btrfs.json', 'w'))
-
-
 def print_subvolume_show(arguments):
-    assert '/mnt/subvolume' in arguments.subvolume_path
-
     # borgmatic doesn't currently parse the output of "btrfs subvolume show"—it's just checking the
     # exit code—so what we print in response doesn't matter in this test.
     print('Totally legit btrfs subvolume!')
@@ -56,7 +39,6 @@ def print_subvolume_show(arguments):
 
 def main():
     (global_parser, arguments) = parse_arguments(*sys.argv[1:])
-    snapshot_paths = load_snapshots()
 
     if not hasattr(arguments, 'subaction'):
         global_parser.print_help()
@@ -65,10 +47,14 @@ def main():
     if arguments.subaction == 'show':
         print_subvolume_show(arguments)
     elif arguments.subaction == 'snapshot':
-        snapshot_paths.append(arguments.snapshot_path)
-        save_snapshots(snapshot_paths)
+        subvolume_path = os.environ.get('BTRFS_TEST_SUBVOLUME_PATH')
+        source_path = os.environ.get('BTRFS_TEST_SOURCE_PATH')
+        assert subvolume_path, 'BTRFS_TEST_SUBVOLUME_PATH environment variable is missing'
+        assert source_path, 'BTRFS_TEST_SOURCE_PATH environment variable is missing'
 
-        subdirectory = os.path.join(arguments.snapshot_path, 'subdir')
+        source_path_fragment = os.path.relpath(source_path, subvolume_path)
+        subdirectory = os.path.join(arguments.snapshot_path, source_path_fragment)
+
         os.makedirs(subdirectory, mode=0o700, exist_ok=True)
         test_file = open(os.path.join(subdirectory, 'file.txt'), 'w')
         test_file.write('contents')
@@ -76,16 +62,6 @@ def main():
     elif arguments.subaction == 'delete':
         subdirectory = os.path.join(arguments.snapshot_path)
         shutil.rmtree(subdirectory)
-
-        snapshot_paths = [
-            snapshot_path
-            for snapshot_path in snapshot_paths
-            if snapshot_path.endswith('/' + arguments.snapshot_path)
-        ]
-        save_snapshots(snapshot_paths)
-    # Not a real btrfs subcommand.
-    elif arguments.subaction == 'ensure_deleted':
-        assert arguments.snapshot_path not in snapshot_paths
     elif arguments.action == 'property' and arguments.subaction == 'get':
         print(f'{arguments.property_name}=false')
 
