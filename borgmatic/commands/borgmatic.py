@@ -42,6 +42,7 @@ import borgmatic.commands.completion.bash
 import borgmatic.commands.completion.fish
 import borgmatic.config.load
 import borgmatic.config.paths
+import borgmatic.limits
 from borgmatic.borg import umount as borg_umount
 from borgmatic.borg import version as borg_version
 from borgmatic.commands.arguments import parse_arguments
@@ -1252,6 +1253,8 @@ def main(extra_summary_logs=()):  # pragma: no cover
         configure_logging(logging.CRITICAL)
         logger.critical(f'Error configuring logging: {error}')
         exit_with_help_link()
+
+    borgmatic.limits.raise_number_of_files_resource_limit()
 
     summary_logs = (
         list(extra_summary_logs)

@@ -1,6 +1,7 @@
 import collections
 import contextlib
 import enum
+import itertools
 import json
 import locale
 import logging
@@ -12,6 +13,7 @@ import time
 
 import psutil
 
+import borgmatic.descriptor
 import borgmatic.logger
 
 logger = logging.getLogger(__name__)
@@ -751,16 +753,25 @@ def execute_command(
     do_not_capture = bool(output_file is DO_NOT_CAPTURE)
     command = ' '.join(full_command) if shell else full_command
 
-    process = subprocess.Popen(  # noqa: S603
-        command,
-        stdin=input_file,
-        stdout=None if do_not_capture else (output_file or subprocess.PIPE),
-        stderr=None if do_not_capture else subprocess.PIPE,
-        shell=shell,
-        env=environment,
-        cwd=working_directory,
-        close_fds=close_fds,
-    )
+    try:
+        process = subprocess.Popen(  # noqa: S603
+            command,
+            stdin=input_file,
+            stdout=None if do_not_capture else (output_file or subprocess.PIPE),
+            stderr=None if do_not_capture else subprocess.PIPE,
+            shell=shell,
+            env=environment,
+            cwd=working_directory,
+            close_fds=close_fds,
+        )
+    finally:
+        # Now that we've passed any file descriptors referenced in the command or environment
+        # variables to the new process, we can close our end of those file descriptors to avoid
+        # leaking them.
+        borgmatic.descriptor.close_file_descriptors(
+            itertools.chain(full_command, (environment or {}).values())
+        )
+
     if not run_to_completion:
         return process
 
@@ -814,18 +825,26 @@ def execute_command_and_capture_output(
     command = ' '.join(full_command) if shell else full_command
 
     try:
-        process = subprocess.Popen(  # noqa: S603
-            command,
-            stdin=input_file,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE
-            if capture_stderr or command_is_borg(command, borg_local_path)
-            else None,
-            shell=shell,
-            env=environment,
-            cwd=working_directory,
-            close_fds=close_fds,
-        )
+        try:
+            process = subprocess.Popen(  # noqa: S603
+                command,
+                stdin=input_file,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE
+                if capture_stderr or command_is_borg(command, borg_local_path)
+                else None,
+                shell=shell,
+                env=environment,
+                cwd=working_directory,
+                close_fds=close_fds,
+            )
+        finally:
+            # Now that we've passed any file descriptors referenced in the command or environment
+            # variables to the new process, we can close our end of those file descriptors to avoid
+            # leaking them.
+            borgmatic.descriptor.close_file_descriptors(
+                itertools.chain(full_command, (environment or {}).values())
+            )
     except subprocess.CalledProcessError as error:
         if (
             interpret_exit_code(command, error.returncode, borg_local_path, borg_exit_codes)
@@ -896,16 +915,24 @@ def execute_command_with_processes(
     command = ' '.join(full_command) if shell else full_command
 
     try:
-        command_process = subprocess.Popen(  # noqa: S603
-            command,
-            stdin=input_file,
-            stdout=None if do_not_capture else (output_file or subprocess.PIPE),
-            stderr=None if do_not_capture else subprocess.PIPE,
-            shell=shell,
-            env=environment,
-            cwd=working_directory,
-            close_fds=close_fds,
-        )
+        try:
+            command_process = subprocess.Popen(  # noqa: S603
+                command,
+                stdin=input_file,
+                stdout=None if do_not_capture else (output_file or subprocess.PIPE),
+                stderr=None if do_not_capture else subprocess.PIPE,
+                shell=shell,
+                env=environment,
+                cwd=working_directory,
+                close_fds=close_fds,
+            )
+        finally:
+            # Now that we've passed any file descriptors referenced in the command or environment
+            # variables to the new process, we can close our end of those file descriptors to avoid
+            # leaking them.
+            borgmatic.descriptor.close_file_descriptors(
+                itertools.chain(full_command, (environment or {}).values())
+            )
     except (subprocess.CalledProcessError, OSError):
         # Something has gone wrong. So vent each process' output buffer to prevent it from hanging.
         # And then kill the process and its children.

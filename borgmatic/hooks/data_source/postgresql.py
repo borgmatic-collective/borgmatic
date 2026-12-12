@@ -10,7 +10,6 @@ import borgmatic.borg.pattern
 import borgmatic.config.paths
 import borgmatic.hooks.credential.parse
 import borgmatic.hooks.data_source.config
-import borgmatic.hooks.data_source.limits
 from borgmatic.execute import (
     execute_command,
     execute_command_and_capture_output,
@@ -160,7 +159,6 @@ def dump_data_sources(
     dumps_metadata = []
 
     logger.info(f'Dumping PostgreSQL databases{dry_run_label}')
-    borgmatic.hooks.data_source.limits.raise_number_of_files_resource_limit()
     dump_path = make_dump_path(borgmatic_runtime_directory)
 
     for database in databases:

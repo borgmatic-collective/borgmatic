@@ -11,7 +11,6 @@ import borgmatic.borg.pattern
 import borgmatic.config.paths
 import borgmatic.execute
 import borgmatic.hooks.data_source.config
-import borgmatic.hooks.data_source.limits
 import borgmatic.hooks.data_source.snapshot
 
 logger = logging.getLogger(__name__)
@@ -399,7 +398,6 @@ def dump_data_sources(
     '''
     dry_run_label = ' (dry run; not actually snapshotting anything)' if dry_run else ''
     logger.info(f'Snapshotting Btrfs subvolumes{dry_run_label}')
-    borgmatic.hooks.data_source.limits.raise_number_of_files_resource_limit()
 
     if 'findmnt_command' in hook_config:
         logger.warning(

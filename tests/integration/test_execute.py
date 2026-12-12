@@ -5,6 +5,7 @@ import sys
 import pytest
 from flexmock import flexmock
 
+import borgmatic.borg.environment
 from borgmatic import execute as module
 
 
@@ -875,6 +876,17 @@ def test_log_outputs_includes_error_output_when_output_spans_multiple_chunks():
 
     assert error.value.output
     assert 'ERROR: critical failure' in error.value.output
+
+
+def test_execute_command_closes_passphrase_file_descriptor_from_environment():
+    environment = borgmatic.borg.environment.make_environment({'encryption_passphrase': 'test'})
+
+    module.execute_command(['true'], environment=environment)
+
+    # If the file descriptor is already closed (which it should be if execute_command() is doing its
+    # job), then this second close should raise an OSError.
+    with pytest.raises(OSError):
+        module.os.close(environment['BORG_PASSPHRASE_FD'].file_descriptor)
 
 
 def test_generator_reader_as_context_manager_closes_on_exit():

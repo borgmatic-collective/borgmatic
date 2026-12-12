@@ -627,9 +627,6 @@ def test_make_borg_snapshot_pattern_includes_slashdot_hack_and_stripped_pattern_
 
 
 def test_dump_data_sources_snapshots_each_subvolume_and_replaces_patterns():
-    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
-        'raise_number_of_files_resource_limit'
-    )
     patterns = [Pattern('/foo'), Pattern('/mnt/subvol1'), Pattern('/mnt/subvol2')]
     config = {'btrfs': {}}
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
@@ -743,9 +740,6 @@ def test_dump_data_sources_snapshots_each_subvolume_and_replaces_patterns():
 
 
 def test_dump_data_sources_with_root_subvolume_special_cases_its_snapshot_path():
-    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
-        'raise_number_of_files_resource_limit'
-    )
     patterns = [Pattern('/foo'), Pattern('/')]
     config = {'btrfs': {}}
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
@@ -814,9 +808,6 @@ def test_dump_data_sources_with_root_subvolume_special_cases_its_snapshot_path()
 
 
 def test_dump_data_sources_uses_custom_btrfs_command_in_commands():
-    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
-        'raise_number_of_files_resource_limit'
-    )
     patterns = [Pattern('/foo'), Pattern('/mnt/subvol1')]
     config = {'btrfs': {'btrfs_command': '/usr/local/bin/btrfs'}}
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
@@ -887,9 +878,6 @@ def test_dump_data_sources_uses_custom_btrfs_command_in_commands():
 
 
 def test_dump_data_sources_with_findmnt_command_warns():
-    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
-        'raise_number_of_files_resource_limit'
-    )
     patterns = [Pattern('/foo'), Pattern('/mnt/subvol1')]
     config = {'btrfs': {'findmnt_command': '/usr/local/bin/findmnt'}}
     flexmock(module.logger).should_receive('warning').once()
@@ -965,9 +953,6 @@ def test_dump_data_sources_with_findmnt_command_warns():
 
 
 def test_dump_data_sources_with_dry_run_skips_snapshot_and_patterns_update():
-    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
-        'raise_number_of_files_resource_limit'
-    )
     patterns = [Pattern('/foo'), Pattern('/mnt/subvol1')]
     config = {'btrfs': {}}
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
@@ -997,9 +982,6 @@ def test_dump_data_sources_with_dry_run_skips_snapshot_and_patterns_update():
 
 
 def test_dump_data_sources_without_matching_subvolumes_skips_snapshot_and_patterns_update():
-    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
-        'raise_number_of_files_resource_limit'
-    )
     patterns = [Pattern('/foo'), Pattern('/mnt/subvol1')]
     config = {'btrfs': {}}
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)

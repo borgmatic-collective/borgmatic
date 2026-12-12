@@ -1648,12 +1648,66 @@ def test_execute_command_calls_full_command():
         cwd=None,
         close_fds=False,
     ).and_return(flexmock(stdout=None)).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').and_yield()
 
     output = module.execute_command(full_command)
 
     assert output is None
+
+
+def test_execute_command_closes_file_descriptors_from_command():
+    full_command = ['foo', 'bar']
+
+    def close_file_descriptors(references):
+        assert list(references) == full_command
+
+    flexmock(module).should_receive('log_command')
+    flexmock(module.subprocess).should_receive('Popen').with_args(
+        full_command,
+        stdin=None,
+        stdout=module.subprocess.PIPE,
+        stderr=module.subprocess.PIPE,
+        shell=False,
+        env=None,
+        cwd=None,
+        close_fds=False,
+    ).and_return(flexmock(stdout=None)).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors').replace_with(
+        close_file_descriptors
+    ).once()
+    flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
+    flexmock(module).should_receive('log_outputs').and_yield()
+
+    output = module.execute_command(full_command)
+
+    assert output is None
+
+
+def test_execute_command_with_error_closes_file_descriptors_from_command():
+    full_command = ['foo', 'bar']
+
+    def close_file_descriptors(references):
+        assert list(references) == full_command
+
+    flexmock(module).should_receive('log_command')
+    flexmock(module.subprocess).should_receive('Popen').with_args(
+        full_command,
+        stdin=None,
+        stdout=module.subprocess.PIPE,
+        stderr=module.subprocess.PIPE,
+        shell=False,
+        env=None,
+        cwd=None,
+        close_fds=False,
+    ).and_raise(subprocess.CalledProcessError(1, full_command, 'error')).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors').replace_with(
+        close_file_descriptors
+    ).once()
+
+    with pytest.raises(subprocess.CalledProcessError):
+        module.execute_command(full_command)
 
 
 def test_execute_command_calls_full_command_with_output_file():
@@ -1670,6 +1724,7 @@ def test_execute_command_calls_full_command_with_output_file():
         cwd=None,
         close_fds=False,
     ).and_return(flexmock(stderr=None)).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').and_yield()
 
@@ -1691,6 +1746,7 @@ def test_execute_command_calls_full_command_without_capturing_output():
         cwd=None,
         close_fds=False,
     ).and_return(flexmock(wait=lambda: 0)).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
     flexmock(module).should_receive('interpret_exit_code').and_return(module.Exit_status.SUCCESS)
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').and_yield()
@@ -1714,6 +1770,7 @@ def test_execute_command_calls_full_command_with_input_file():
         cwd=None,
         close_fds=False,
     ).and_return(flexmock(stdout=None)).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').and_yield()
 
@@ -1722,8 +1779,12 @@ def test_execute_command_calls_full_command_with_input_file():
     assert output is None
 
 
-def test_execute_command_calls_full_command_with_shell():
+def test_execute_command_calls_full_command_with_shell_and_closes_file_descriptors():
     full_command = ['foo', 'bar']
+
+    def close_file_descriptors(references):
+        assert list(references) == full_command
+
     flexmock(module).should_receive('log_command')
     flexmock(module.subprocess).should_receive('Popen').with_args(
         ' '.join(full_command),
@@ -1735,6 +1796,9 @@ def test_execute_command_calls_full_command_with_shell():
         cwd=None,
         close_fds=False,
     ).and_return(flexmock(stdout=None)).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors').replace_with(
+        close_file_descriptors
+    ).once()
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').and_yield()
 
@@ -1756,6 +1820,35 @@ def test_execute_command_calls_full_command_with_environment():
         cwd=None,
         close_fds=False,
     ).and_return(flexmock(stdout=None)).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
+    flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
+    flexmock(module).should_receive('log_outputs').and_yield()
+
+    output = module.execute_command(full_command, environment={'a': 'b'})
+
+    assert output is None
+
+
+def test_execute_command_calls_closes_file_descriptors_from_environment():
+    full_command = ['foo', 'bar']
+
+    def close_file_descriptors(references):
+        assert list(references) == [*full_command, 'b']
+
+    flexmock(module).should_receive('log_command')
+    flexmock(module.subprocess).should_receive('Popen').with_args(
+        full_command,
+        stdin=None,
+        stdout=module.subprocess.PIPE,
+        stderr=module.subprocess.PIPE,
+        shell=False,
+        env={'a': 'b'},
+        cwd=None,
+        close_fds=False,
+    ).and_return(flexmock(stdout=None)).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors').replace_with(
+        close_file_descriptors
+    ).once()
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').and_yield()
 
@@ -1777,6 +1870,7 @@ def test_execute_command_calls_full_command_with_working_directory():
         cwd='/working',
         close_fds=False,
     ).and_return(flexmock(stdout=None)).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').and_yield()
 
@@ -1799,6 +1893,7 @@ def test_execute_command_without_run_to_completion_returns_process():
         cwd=None,
         close_fds=False,
     ).and_return(process).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').and_yield()
 
@@ -1820,12 +1915,69 @@ def test_execute_command_and_capture_output_returns_stdout():
         cwd=None,
         close_fds=False,
     ).and_return(process).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').and_yield('out')
 
     output_lines = tuple(module.execute_command_and_capture_output(full_command))
 
     assert output_lines == ('out',)
+
+
+def test_execute_command_and_capture_output_closes_file_descriptors_from_command():
+    full_command = ['foo', 'bar']
+
+    def close_file_descriptors(references):
+        assert list(references) == full_command
+
+    flexmock(module).should_receive('log_command')
+    flexmock(module).should_receive('command_is_borg').and_return(False)
+    process = flexmock()
+    flexmock(module.subprocess).should_receive('Popen').with_args(
+        full_command,
+        stdin=None,
+        stdout=subprocess.PIPE,
+        stderr=None,
+        shell=False,
+        env=None,
+        cwd=None,
+        close_fds=False,
+    ).and_return(process).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors').replace_with(
+        close_file_descriptors
+    ).once()
+    flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
+    flexmock(module).should_receive('log_outputs').and_yield('out')
+
+    output_lines = tuple(module.execute_command_and_capture_output(full_command))
+
+    assert output_lines == ('out',)
+
+
+def test_execute_command_and_capture_output_with_error_closes_file_descriptors_from_command():
+    full_command = ['foo', 'bar']
+
+    def close_file_descriptors(references):
+        assert list(references) == full_command
+
+    flexmock(module).should_receive('log_command')
+    flexmock(module).should_receive('command_is_borg').and_return(False)
+    flexmock(module.subprocess).should_receive('Popen').with_args(
+        full_command,
+        stdin=None,
+        stdout=subprocess.PIPE,
+        stderr=None,
+        shell=False,
+        env=None,
+        cwd=None,
+        close_fds=False,
+    ).and_raise(subprocess.CalledProcessError(1, full_command, 'error')).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors').replace_with(
+        close_file_descriptors
+    ).once()
+
+    with pytest.raises(subprocess.CalledProcessError):
+        tuple(module.execute_command_and_capture_output(full_command))
 
 
 def test_execute_command_and_capture_output_with_capture_stderr_popens_stderr():
@@ -1843,6 +1995,7 @@ def test_execute_command_and_capture_output_with_capture_stderr_popens_stderr():
         cwd=None,
         close_fds=False,
     ).and_return(process).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').and_yield('out')
 
@@ -1868,6 +2021,7 @@ def test_execute_command_and_capture_output_with_borg_command_popens_stderr():
         cwd=None,
         close_fds=False,
     ).and_return(process).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').and_yield('out')
 
@@ -1891,6 +2045,7 @@ def test_execute_command_and_capture_output_returns_output_when_process_error_is
         cwd=None,
         close_fds=False,
     ).and_raise(subprocess.CalledProcessError(1, full_command, err_output)).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
     flexmock(module).should_receive('interpret_exit_code').and_return(
         module.Exit_status.SUCCESS,
     ).once()
@@ -1915,6 +2070,7 @@ def test_execute_command_and_capture_output_raises_when_command_errors():
         cwd=None,
         close_fds=False,
     ).and_raise(subprocess.CalledProcessError(2, full_command, 'error')).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
     flexmock(module).should_receive('interpret_exit_code').and_return(
         module.Exit_status.ERROR,
     ).once()
@@ -1939,6 +2095,7 @@ def test_execute_command_and_capture_output_with_shell_returns_output():
         cwd=None,
         close_fds=False,
     ).and_return(process).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').and_yield('out')
 
@@ -1962,6 +2119,43 @@ def test_execute_command_and_capture_output_with_enviroment_returns_output():
         cwd=None,
         close_fds=False,
     ).and_return(process).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
+    flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
+    flexmock(module).should_receive('log_outputs').and_yield('out')
+
+    output_lines = tuple(
+        module.execute_command_and_capture_output(
+            full_command,
+            shell=False,
+            environment={'a': 'b'},
+        )
+    )
+
+    assert output_lines == ('out',)
+
+
+def test_execute_command_and_capture_output_closes_file_descriptors_from_environment():
+    full_command = ['foo', 'bar']
+
+    def close_file_descriptors(references):
+        assert list(references) == [*full_command, 'b']
+
+    flexmock(module).should_receive('log_command')
+    flexmock(module).should_receive('command_is_borg').and_return(False)
+    process = flexmock()
+    flexmock(module.subprocess).should_receive('Popen').with_args(
+        full_command,
+        stdin=None,
+        stdout=subprocess.PIPE,
+        stderr=None,
+        shell=False,
+        env={'a': 'b'},
+        cwd=None,
+        close_fds=False,
+    ).and_return(process).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors').replace_with(
+        close_file_descriptors
+    ).once()
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').and_yield('out')
 
@@ -1991,6 +2185,7 @@ def test_execute_command_and_capture_output_returns_output_with_working_director
         cwd='/working',
         close_fds=False,
     ).and_return(process).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').and_yield('out')
 
@@ -2019,12 +2214,74 @@ def test_execute_command_with_processes_calls_full_command():
         cwd=None,
         close_fds=False,
     ).and_return(flexmock(stdout=None)).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').and_yield()
 
     output_lines = tuple(module.execute_command_with_processes(full_command, processes))
 
     assert output_lines == ()
+
+
+def test_execute_command_with_processes_closes_file_descriptors_from_command():
+    full_command = ['foo', 'bar']
+
+    def close_file_descriptors(references):
+        assert list(references) == full_command
+
+    processes = (flexmock(),)
+    flexmock(module).should_receive('log_command')
+    flexmock(module.subprocess).should_receive('Popen').with_args(
+        full_command,
+        stdin=None,
+        stdout=module.subprocess.PIPE,
+        stderr=module.subprocess.PIPE,
+        shell=False,
+        env=None,
+        cwd=None,
+        close_fds=False,
+    ).and_return(flexmock(stdout=None)).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors').replace_with(
+        close_file_descriptors
+    ).once()
+    flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
+    flexmock(module).should_receive('log_outputs').and_yield()
+
+    output_lines = tuple(module.execute_command_with_processes(full_command, processes))
+
+    assert output_lines == ()
+
+
+def test_execute_command_with_processes_with_error_closes_file_descriptors_from_command():
+    full_command = ['foo', 'bar']
+
+    def close_file_descriptors(references):
+        assert list(references) == full_command
+
+    process = flexmock(stdout=None, pid=999)
+    processes = (process,)
+    flexmock(module).should_receive('log_command')
+    process.should_receive('poll')
+    flexmock(module.psutil).should_receive('Process').with_args(999).and_return(
+        flexmock(children=lambda recursive: [flexmock(kill=lambda: None)])
+    )
+    process.should_receive('kill')
+    flexmock(module.subprocess).should_receive('Popen').with_args(
+        full_command,
+        stdin=None,
+        stdout=module.subprocess.PIPE,
+        stderr=module.subprocess.PIPE,
+        shell=False,
+        env=None,
+        cwd=None,
+        close_fds=False,
+    ).and_raise(subprocess.CalledProcessError(1, full_command, 'error')).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors').replace_with(
+        close_file_descriptors
+    ).once()
+
+    with pytest.raises(subprocess.CalledProcessError):
+        tuple(module.execute_command_with_processes(full_command, processes))
 
 
 def test_execute_command_with_processes_returns_output_with_output_log_level_none():
@@ -2042,6 +2299,7 @@ def test_execute_command_with_processes_returns_output_with_output_log_level_non
         cwd=None,
         close_fds=False,
     ).and_return(process).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').and_yield('out')
 
@@ -2067,6 +2325,7 @@ def test_execute_command_with_processes_calls_full_command_with_output_file():
         cwd=None,
         close_fds=False,
     ).and_return(flexmock(stderr=None)).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').and_yield()
 
@@ -2091,6 +2350,7 @@ def test_execute_command_with_processes_calls_full_command_without_capturing_out
         cwd=None,
         close_fds=False,
     ).and_return(flexmock(wait=lambda: 0)).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
     flexmock(module).should_receive('interpret_exit_code').and_return(module.Exit_status.SUCCESS)
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').and_yield()
@@ -2121,6 +2381,7 @@ def test_execute_command_with_processes_calls_full_command_with_input_file():
         cwd=None,
         close_fds=False,
     ).and_return(flexmock(stdout=None)).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').and_yield()
 
@@ -2145,6 +2406,7 @@ def test_execute_command_with_processes_calls_full_command_with_shell():
         cwd=None,
         close_fds=False,
     ).and_return(flexmock(stdout=None)).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').and_yield()
 
@@ -2167,6 +2429,38 @@ def test_execute_command_with_processes_calls_full_command_with_environment():
         cwd=None,
         close_fds=False,
     ).and_return(flexmock(stdout=None)).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
+    flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
+    flexmock(module).should_receive('log_outputs').and_yield()
+
+    output_lines = tuple(
+        module.execute_command_with_processes(full_command, processes, environment={'a': 'b'})
+    )
+
+    assert output_lines == ()
+
+
+def test_execute_command_with_processes_closes_file_descriptors_from_environment():
+    full_command = ['foo', 'bar']
+
+    def close_file_descriptors(references):
+        assert list(references) == [*full_command, 'b']
+
+    processes = (flexmock(),)
+    flexmock(module).should_receive('log_command')
+    flexmock(module.subprocess).should_receive('Popen').with_args(
+        full_command,
+        stdin=None,
+        stdout=module.subprocess.PIPE,
+        stderr=module.subprocess.PIPE,
+        shell=False,
+        env={'a': 'b'},
+        cwd=None,
+        close_fds=False,
+    ).and_return(flexmock(stdout=None)).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors').replace_with(
+        close_file_descriptors
+    ).once()
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').and_yield()
 
@@ -2191,6 +2485,7 @@ def test_execute_command_with_processes_calls_full_command_with_working_director
         cwd='/working',
         close_fds=False,
     ).and_return(flexmock(stdout=None)).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').and_yield()
 
@@ -2225,6 +2520,7 @@ def test_execute_command_with_processes_kills_processes_on_error():
         cwd=None,
         close_fds=False,
     ).and_raise(subprocess.CalledProcessError(1, full_command, 'error')).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').never()
 

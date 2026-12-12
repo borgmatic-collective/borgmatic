@@ -1,6 +1,8 @@
 2.2.3.dev0
  * #1405: Fix a regression in the Btrfs hook in which backups of source directories on root
    subvolumes resulted in "do not exist" errors.
+ * #1409, #1410: Fix a file descriptor leak that causes "Too many open files" or "filedescriptor
+   out of range" errors in setups with many configuration files and/or repositories.
 
 2.2.2
  * #1180: Fix the systemd credentials hook to properly support multiple credentials even when run

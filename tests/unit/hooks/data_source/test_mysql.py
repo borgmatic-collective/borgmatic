@@ -390,9 +390,6 @@ def test_use_streaming_false_for_no_databases():
 
 
 def test_dump_data_sources_dumps_each_database():
-    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
-        'raise_number_of_files_resource_limit'
-    )
     databases = [{'name': 'foo'}, {'name': 'bar'}]
     processes = [flexmock(), flexmock()]
     flexmock(module).should_receive('make_dump_path').and_return('')
@@ -460,9 +457,6 @@ def test_dump_data_sources_dumps_each_database():
 
 
 def test_dump_data_sources_dumps_with_password():
-    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
-        'raise_number_of_files_resource_limit'
-    )
     database = {'name': 'foo', 'username': 'root', 'password': 'trustsome1'}
     process = flexmock()
     flexmock(module).should_receive('make_dump_path').and_return('')
@@ -516,9 +510,6 @@ def test_dump_data_sources_dumps_with_password():
 
 
 def test_dump_data_sources_dumps_with_environment_password_transport_passes_password_environment_variable():
-    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
-        'raise_number_of_files_resource_limit'
-    )
     database = {
         'name': 'foo',
         'username': 'root',
@@ -577,9 +568,6 @@ def test_dump_data_sources_dumps_with_environment_password_transport_passes_pass
 
 
 def test_dump_data_sources_dumps_all_databases_at_once():
-    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
-        'raise_number_of_files_resource_limit'
-    )
     databases = [{'name': 'all'}]
     process = flexmock()
     flexmock(module).should_receive('make_dump_path').and_return('')
@@ -626,9 +614,6 @@ def test_dump_data_sources_dumps_all_databases_at_once():
 
 
 def test_dump_data_sources_dumps_all_databases_separately_when_format_configured():
-    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
-        'raise_number_of_files_resource_limit'
-    )
     databases = [{'name': 'all', 'format': 'sql'}]
     processes = [flexmock(), flexmock()]
     flexmock(module).should_receive('make_dump_path').and_return('')
@@ -681,9 +666,6 @@ def test_dump_data_sources_dumps_all_databases_separately_when_format_configured
 
 
 def test_dump_data_sources_dumps_glob_databases_separately():
-    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
-        'raise_number_of_files_resource_limit'
-    )
     databases = [{'name': 'foo*'}]
     processes = [flexmock(), flexmock()]
     flexmock(module).should_receive('make_dump_path').and_return('')
@@ -736,9 +718,6 @@ def test_dump_data_sources_dumps_glob_databases_separately():
 
 
 def test_dump_data_sources_errors_for_missing_all_databases():
-    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
-        'raise_number_of_files_resource_limit'
-    )
     databases = [{'name': 'all'}]
     flexmock(module).should_receive('make_dump_path').and_return('')
     flexmock(module.os).should_receive('environ').and_return({'USER': 'root'})
@@ -763,9 +742,6 @@ def test_dump_data_sources_errors_for_missing_all_databases():
 
 
 def test_dump_data_sources_does_not_error_for_missing_all_databases_with_dry_run():
-    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
-        'raise_number_of_files_resource_limit'
-    )
     databases = [{'name': 'all'}]
     flexmock(module).should_receive('make_dump_path').and_return('')
     flexmock(module.os).should_receive('environ').and_return({'USER': 'root'})

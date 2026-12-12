@@ -1,6 +1,6 @@
 from flexmock import flexmock
 
-from borgmatic.hooks.data_source import limits as module
+from borgmatic import limits as module
 
 
 def test_raise_number_of_files_resource_limit_raises_soft_limit_to_hard_limit():

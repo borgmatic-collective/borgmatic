@@ -1,6 +1,7 @@
 import os
 
 import borgmatic.borg.passcommand
+import borgmatic.descriptor
 import borgmatic.hooks.credential.parse
 
 OPTION_TO_ENVIRONMENT_VARIABLE = {
@@ -52,6 +53,11 @@ def make_environment(config):
     passphrase—directly from configuration or indirectly via a credential hook or a passcommand—we
     want to pass that passphrase to Borg via an anonymous pipe (+ BORG_PASSPHRASE_FD), since that's
     more secure than using an environment variable (BORG_PASSPHRASE).
+
+    The string file descriptor in BORG_PASSPHRASE_FD is wrapped with a File_descriptor_reference
+    instance, so that an eventual execute_command*() call can close it and prevent leaks. That means
+    the caller of make_environment() is responsible for either closing this file descriptor or
+    calling execute_command*() to do so.
     '''
     environment = dict(os.environ)
 
@@ -86,7 +92,9 @@ def make_environment(config):
         # This plus subprocess.Popen(..., close_fds=False) in execute.py is necessary for the Borg
         # child process to inherit the file descriptor.
         os.set_inheritable(read_file_descriptor, True)
-        environment['BORG_PASSPHRASE_FD'] = str(read_file_descriptor)
+        environment['BORG_PASSPHRASE_FD'] = borgmatic.descriptor.File_descriptor_reference(
+            str(read_file_descriptor), read_file_descriptor
+        )
 
     for (
         option_name,

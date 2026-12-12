@@ -237,9 +237,6 @@ def test_make_member_named_pipes_with_dry_run_creates_nothing():
 
 
 def test_dump_data_sources_creates_member_pipes_and_manifest_and_stream_process():
-    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
-        'raise_number_of_files_resource_limit'
-    )
     flexmock(module.os.path).should_receive('exists').and_return(True)
     flexmock(module).should_receive('make_dump_path').and_return(flexmock())
     flexmock(module.dump).should_receive('make_data_source_dump_filename').and_return(
@@ -295,9 +292,6 @@ def test_dump_data_sources_creates_member_pipes_and_manifest_and_stream_process(
 
 
 def test_dump_data_sources_with_label_uses_it_in_dump_path():
-    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
-        'raise_number_of_files_resource_limit'
-    )
     flexmock(module.os.path).should_receive('exists').and_return(True)
     flexmock(module).should_receive('make_dump_path').and_return(flexmock())
     flexmock(module.dump).should_receive('make_data_source_dump_filename').and_return(
@@ -356,9 +350,6 @@ def test_dump_data_sources_with_label_uses_it_in_dump_path():
 
 
 def test_dump_data_sources_without_configured_tarballs_bails():
-    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
-        'raise_number_of_files_resource_limit'
-    )
     flexmock(module.os.path).should_receive('exists').never()
     flexmock(module).should_receive('make_dump_path').never()
     flexmock(module.borgmatic.execute).should_receive('execute_command').never()
@@ -377,9 +368,6 @@ def test_dump_data_sources_without_configured_tarballs_bails():
 
 
 def test_dump_data_sources_with_duplicate_tarball_names_raises():
-    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
-        'raise_number_of_files_resource_limit'
-    )
     flexmock(module.os.path).should_receive('exists').never()
     flexmock(module).should_receive('make_dump_path').never()
     flexmock(module.borgmatic.execute).should_receive('execute_command').never()
@@ -397,9 +385,6 @@ def test_dump_data_sources_with_duplicate_tarball_names_raises():
 
 
 def test_dump_data_sources_with_missing_tarball_raises():
-    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
-        'raise_number_of_files_resource_limit'
-    )
     flexmock(module.os.path).should_receive('exists').and_return(False)
     flexmock(module).should_receive('make_dump_path').never()
     flexmock(module.borgmatic.execute).should_receive('execute_command').never()
@@ -417,9 +402,6 @@ def test_dump_data_sources_with_missing_tarball_raises():
 
 
 def test_dump_data_sources_with_invalid_tarball_raises():
-    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
-        'raise_number_of_files_resource_limit'
-    )
     flexmock(module.os.path).should_receive('exists').and_return(True)
     flexmock(module).should_receive('make_dump_path').and_return(flexmock())
     flexmock(module.dump).should_receive('make_data_source_dump_filename').and_return(
@@ -442,9 +424,6 @@ def test_dump_data_sources_with_invalid_tarball_raises():
 
 
 def test_dump_data_sources_with_dry_run_skips_patterns_and_manifest_and_stream_process():
-    flexmock(module.borgmatic.hooks.data_source.limits).should_receive(
-        'raise_number_of_files_resource_limit'
-    )
     flexmock(module.os.path).should_receive('exists').and_return(True)
     flexmock(module).should_receive('make_dump_path').and_return(flexmock())
     flexmock(module.dump).should_receive('make_data_source_dump_filename').and_return(

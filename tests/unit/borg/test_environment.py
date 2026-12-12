@@ -23,6 +23,7 @@ def test_make_environment_with_passcommand_should_call_it_and_set_passphrase_fil
     assert environment.get('BORG_PASSPHRASE') is None
     assert environment.get('BORG_PASSCOMMAND') is None
     assert environment.get('BORG_PASSPHRASE_FD') == '3'
+    assert environment.get('BORG_PASSPHRASE_FD').file_descriptor == 3
 
 
 def test_make_environment_with_passphrase_should_set_passphrase_file_descriptor_in_environment():
@@ -45,6 +46,7 @@ def test_make_environment_with_passphrase_should_set_passphrase_file_descriptor_
     assert environment.get('BORG_PASSPHRASE') is None
     assert environment.get('BORG_PASSCOMMAND') is None
     assert environment.get('BORG_PASSPHRASE_FD') == '3'
+    assert environment.get('BORG_PASSPHRASE_FD').file_descriptor == 3
 
 
 def test_make_environment_with_credential_tag_passphrase_should_load_it_and_set_passphrase_file_descriptor_in_environment():
@@ -65,6 +67,7 @@ def test_make_environment_with_credential_tag_passphrase_should_load_it_and_set_
 
     assert environment.get('BORG_PASSPHRASE') is None
     assert environment.get('BORG_PASSPHRASE_FD') == '3'
+    assert environment.get('BORG_PASSPHRASE_FD').file_descriptor == 3
 
 
 def test_make_environment_with_remote_path_should_set_environment():
