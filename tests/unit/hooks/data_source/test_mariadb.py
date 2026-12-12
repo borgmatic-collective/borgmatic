@@ -24,13 +24,13 @@ def test_parse_extra_options_without_defaults_extra_file_passes_through_options(
     )
 
 
-def test_make_defaults_file_pipe_without_username_or_password_bails():
+def test_make_defaults_file_options_pipe_without_username_or_password_bails():
     flexmock(module.os).should_receive('pipe').never()
 
     assert module.make_defaults_file_options(username=None, password=None) == ()
 
 
-def test_make_defaults_file_option_with_username_and_password_writes_them_to_file_descriptor():
+def test_make_defaults_file_options_with_username_and_password_writes_them_to_file_descriptor():
     read_descriptor = 99
     write_descriptor = flexmock()
 
@@ -42,12 +42,14 @@ def test_make_defaults_file_option_with_username_and_password_writes_them_to_fil
     flexmock(module.os).should_receive('close')
     flexmock(module.os).should_receive('set_inheritable')
 
-    assert module.make_defaults_file_options(username='root', password='trustsome1') == (
-        '--defaults-extra-file=/dev/fd/99',
-    )
+    options = module.make_defaults_file_options(username='root', password='trustsome1')
+
+    assert len(options) == 1
+    assert options[0] == '--defaults-extra-file=/dev/fd/99'
+    assert options[0].file_descriptor == 99
 
 
-def test_make_defaults_file_escapes_password_containing_backslash():
+def test_make_defaults_file_options_escapes_password_containing_backslash():
     read_descriptor = 99
     write_descriptor = flexmock()
 
@@ -59,12 +61,14 @@ def test_make_defaults_file_escapes_password_containing_backslash():
     flexmock(module.os).should_receive('close')
     flexmock(module.os).should_receive('set_inheritable')
 
-    assert module.make_defaults_file_options(username='root', password=r'trust\nsome1') == (
-        '--defaults-extra-file=/dev/fd/99',
-    )
+    options = module.make_defaults_file_options(username='root', password=r'trust\nsome1')
+
+    assert len(options) == 1
+    assert options[0] == '--defaults-extra-file=/dev/fd/99'
+    assert options[0].file_descriptor == 99
 
 
-def test_make_defaults_file_escapes_password_containing_quote():
+def test_make_defaults_file_options_escapes_password_containing_quote():
     read_descriptor = 99
     write_descriptor = flexmock()
 
@@ -76,12 +80,14 @@ def test_make_defaults_file_escapes_password_containing_quote():
     flexmock(module.os).should_receive('close')
     flexmock(module.os).should_receive('set_inheritable')
 
-    assert module.make_defaults_file_options(username='root', password=r'trust"some1') == (
-        '--defaults-extra-file=/dev/fd/99',
-    )
+    options = module.make_defaults_file_options(username='root', password=r'trust"some1')
+
+    assert len(options) == 1
+    assert options[0] == '--defaults-extra-file=/dev/fd/99'
+    assert options[0].file_descriptor == 99
 
 
-def test_make_defaults_file_pipe_with_only_username_writes_it_to_file_descriptor():
+def test_make_defaults_file_options_pipe_with_only_username_writes_it_to_file_descriptor():
     read_descriptor = 99
     write_descriptor = flexmock()
 
@@ -93,12 +99,14 @@ def test_make_defaults_file_pipe_with_only_username_writes_it_to_file_descriptor
     flexmock(module.os).should_receive('close')
     flexmock(module.os).should_receive('set_inheritable')
 
-    assert module.make_defaults_file_options(username='root', password=None) == (
-        '--defaults-extra-file=/dev/fd/99',
-    )
+    options = module.make_defaults_file_options(username='root', password=None)
+
+    assert len(options) == 1
+    assert options[0] == '--defaults-extra-file=/dev/fd/99'
+    assert options[0].file_descriptor == 99
 
 
-def test_make_defaults_file_pipe_with_only_password_writes_it_to_file_descriptor():
+def test_make_defaults_file_options_pipe_with_only_password_writes_it_to_file_descriptor():
     read_descriptor = 99
     write_descriptor = flexmock()
 
@@ -110,12 +118,14 @@ def test_make_defaults_file_pipe_with_only_password_writes_it_to_file_descriptor
     flexmock(module.os).should_receive('close')
     flexmock(module.os).should_receive('set_inheritable')
 
-    assert module.make_defaults_file_options(username=None, password='trustsome1') == (
-        '--defaults-extra-file=/dev/fd/99',
-    )
+    options = module.make_defaults_file_options(username=None, password='trustsome1')
+
+    assert len(options) == 1
+    assert options[0] == '--defaults-extra-file=/dev/fd/99'
+    assert options[0].file_descriptor == 99
 
 
-def test_make_defaults_file_option_with_defaults_extra_filename_includes_it_in_file_descriptor():
+def test_make_defaults_file_options_with_defaults_extra_filename_includes_it_in_file_descriptor():
     read_descriptor = 99
     write_descriptor = flexmock()
 
@@ -127,14 +137,18 @@ def test_make_defaults_file_option_with_defaults_extra_filename_includes_it_in_f
     flexmock(module.os).should_receive('close')
     flexmock(module.os).should_receive('set_inheritable')
 
-    assert module.make_defaults_file_options(
+    options = module.make_defaults_file_options(
         username='root',
         password='trustsome1',
         defaults_extra_filename='extra.cnf',
-    ) == ('--defaults-extra-file=/dev/fd/99',)
+    )
+
+    assert len(options) == 1
+    assert options[0] == '--defaults-extra-file=/dev/fd/99'
+    assert options[0].file_descriptor == 99
 
 
-def test_make_defaults_file_option_with_only_defaults_extra_filename_uses_it_instead_of_file_descriptor():
+def test_make_defaults_file_options_with_only_defaults_extra_filename_uses_it_instead_of_file_descriptor():
     flexmock(module.os).should_receive('pipe').never()
 
     assert module.make_defaults_file_options(
@@ -199,18 +213,21 @@ def test_database_names_to_dump_queries_mariadb_for_database_names():
     ).replace_with(lambda value, config: value)
     flexmock(module).should_receive('parse_extra_options').and_return((), None)
     flexmock(module.database_config).should_receive('resolve_database_option').and_return(None)
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'root',
         'trustsome1',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
         '/path/to/working/dir'
     )
     flexmock(module).should_receive('execute_command_and_capture_output').with_args(
         (
             'mariadb',
-            '--defaults-extra-file=/dev/fd/99',
+            defaults_extra_file_flag,
             '--skip-column-names',
             '--batch',
             '--execute',
@@ -239,16 +256,19 @@ def test_database_names_to_dump_with_database_name_all_and_skip_names_filters_ou
     ).replace_with(lambda value, config: value)
     flexmock(module).should_receive('parse_extra_options').and_return((), None)
     flexmock(module.database_config).should_receive('resolve_database_option').and_return(None)
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'root',
         'trustsome1',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command_and_capture_output').with_args(
         (
             'mariadb',
-            '--defaults-extra-file=/dev/fd/99',
+            defaults_extra_file_flag,
             '--skip-column-names',
             '--batch',
             '--execute',
@@ -277,16 +297,19 @@ def test_database_names_to_dump_with_glob_database_name_filters_databases_to_mat
     ).replace_with(lambda value, config: value)
     flexmock(module).should_receive('parse_extra_options').and_return((), None)
     flexmock(module.database_config).should_receive('resolve_database_option').and_return(None)
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'root',
         'trustsome1',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command_and_capture_output').with_args(
         (
             'mariadb',
-            '--defaults-extra-file=/dev/fd/99',
+            defaults_extra_file_flag,
             '--skip-column-names',
             '--batch',
             '--execute',
@@ -315,16 +338,19 @@ def test_database_names_to_dump_with_non_matching_glob_database_name_lists_no_da
     ).replace_with(lambda value, config: value)
     flexmock(module).should_receive('parse_extra_options').and_return((), None)
     flexmock(module.database_config).should_receive('resolve_database_option').and_return(None)
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'root',
         'trustsome1',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command_and_capture_output').with_args(
         (
             'mariadb',
-            '--defaults-extra-file=/dev/fd/99',
+            defaults_extra_file_flag,
             '--skip-column-names',
             '--batch',
             '--execute',
@@ -353,16 +379,19 @@ def test_database_names_to_dump_runs_mariadb_with_socket_path():
     ).replace_with(lambda value, config: value)
     flexmock(module).should_receive('parse_extra_options').and_return((), None)
     flexmock(module.database_config).should_receive('resolve_database_option').and_return(None)
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'root',
         'trustsome1',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command_and_capture_output').with_args(
         (
             'mariadb',
-            '--defaults-extra-file=/dev/fd/99',
+            defaults_extra_file_flag,
             '--socket',
             '/socket',
             '--skip-column-names',
@@ -428,16 +457,19 @@ def test_database_names_to_dump_runs_mariadb_with_tls():
     ).replace_with(lambda value, config: value)
     flexmock(module).should_receive('parse_extra_options').and_return((), None)
     flexmock(module.database_config).should_receive('resolve_database_option').and_return(None)
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'root',
         'trustsome1',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command_and_capture_output').with_args(
         (
             'mariadb',
-            '--defaults-extra-file=/dev/fd/99',
+            defaults_extra_file_flag,
             '--ssl',
             '--skip-column-names',
             '--batch',
@@ -467,16 +499,19 @@ def test_database_names_to_dump_runs_mariadb_without_tls():
     ).replace_with(lambda value, config: value)
     flexmock(module).should_receive('parse_extra_options').and_return((), None)
     flexmock(module.database_config).should_receive('resolve_database_option').and_return(None)
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'root',
         'trustsome1',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command_and_capture_output').with_args(
         (
             'mariadb',
-            '--defaults-extra-file=/dev/fd/99',
+            defaults_extra_file_flag,
             '--skip-ssl',
             '--skip-column-names',
             '--batch',
@@ -897,16 +932,19 @@ def test_database_names_to_dump_runs_mariadb_with_list_options():
         'mariadb.cnf',
     )
     flexmock(module.database_config).should_receive('resolve_database_option').and_return(None)
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'root',
         'trustsome1',
         'mariadb.cnf',
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command_and_capture_output').with_args(
         (
             'mariadb',
-            '--defaults-extra-file=/dev/fd/99',
+            defaults_extra_file_flag,
             '--skip-ssl',
             '--skip-column-names',
             '--batch',
@@ -934,17 +972,20 @@ def test_database_names_to_dump_runs_non_default_mariadb_with_list_options():
         'mariadb.cnf',
     )
     flexmock(module.database_config).should_receive('resolve_database_option').and_return(None)
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'root',
         'trustsome1',
         'mariadb.cnf',
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command_and_capture_output').with_args(
         environment=None,
         full_command=(
             'custom_mariadb',  # Custom MariaDB command
-            '--defaults-extra-file=/dev/fd/99',
+            defaults_extra_file_flag,
             '--skip-ssl',
             '--skip-column-names',
             '--batch',
@@ -969,18 +1010,21 @@ def test_execute_dump_command_runs_mariadb_dump():
     ).replace_with(lambda value, config: value)
     flexmock(module).should_receive('parse_extra_options').and_return((), None)
     flexmock(module.database_config).should_receive('resolve_database_option').and_return(None)
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'root',
         'trustsome1',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.dump).should_receive('create_named_pipe_for_dump')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
 
     flexmock(module).should_receive('execute_command').with_args(
         (
             'mariadb-dump',
-            '--defaults-extra-file=/dev/fd/99',
+            defaults_extra_file_flag,
             '--add-drop-database',
             '--single-transaction',
             '--events',
@@ -1021,18 +1065,21 @@ def test_execute_dump_command_substitutes_system_flag_for_system_database_name()
     ).replace_with(lambda value, config: value)
     flexmock(module).should_receive('parse_extra_options').and_return((), None)
     flexmock(module.database_config).should_receive('resolve_database_option').and_return(None)
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'root',
         'trustsome1',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.dump).should_receive('create_named_pipe_for_dump')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
 
     flexmock(module).should_receive('execute_command').with_args(
         (
             'mariadb-dump',
-            '--defaults-extra-file=/dev/fd/99',
+            defaults_extra_file_flag,
             '--add-drop-database',
             '--single-transaction',
             '--events',
@@ -1122,18 +1169,21 @@ def test_execute_dump_command_runs_mariadb_dump_without_add_drop_database():
     ).replace_with(lambda value, config: value)
     flexmock(module).should_receive('parse_extra_options').and_return((), None)
     flexmock(module.database_config).should_receive('resolve_database_option').and_return(None)
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'root',
         'trustsome1',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.dump).should_receive('create_named_pipe_for_dump')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
 
     flexmock(module).should_receive('execute_command').with_args(
         (
             'mariadb-dump',
-            '--defaults-extra-file=/dev/fd/99',
+            defaults_extra_file_flag,
             '--single-transaction',
             '--events',
             '--routines',
@@ -1175,18 +1225,21 @@ def test_execute_dump_command_runs_mariadb_dump_with_hostname_and_port():
     flexmock(module.database_config).should_receive('resolve_database_option').and_return(
         'database.example.org'
     )
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'root',
         'trustsome1',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.dump).should_receive('create_named_pipe_for_dump')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
 
     flexmock(module).should_receive('execute_command').with_args(
         (
             'mariadb-dump',
-            '--defaults-extra-file=/dev/fd/99',
+            defaults_extra_file_flag,
             '--add-drop-database',
             '--single-transaction',
             '--host',
@@ -1233,18 +1286,21 @@ def test_execute_dump_command_runs_mariadb_dump_with_tls():
     ).replace_with(lambda value, config: value)
     flexmock(module).should_receive('parse_extra_options').and_return((), None)
     flexmock(module.database_config).should_receive('resolve_database_option').and_return(None)
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'root',
         'trustsome1',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.dump).should_receive('create_named_pipe_for_dump')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
 
     flexmock(module).should_receive('execute_command').with_args(
         (
             'mariadb-dump',
-            '--defaults-extra-file=/dev/fd/99',
+            defaults_extra_file_flag,
             '--add-drop-database',
             '--single-transaction',
             '--ssl',
@@ -1286,18 +1342,21 @@ def test_execute_dump_command_runs_mariadb_dump_without_tls():
     ).replace_with(lambda value, config: value)
     flexmock(module).should_receive('parse_extra_options').and_return((), None)
     flexmock(module.database_config).should_receive('resolve_database_option').and_return(None)
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'root',
         'trustsome1',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.dump).should_receive('create_named_pipe_for_dump')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
 
     flexmock(module).should_receive('execute_command').with_args(
         (
             'mariadb-dump',
-            '--defaults-extra-file=/dev/fd/99',
+            defaults_extra_file_flag,
             '--add-drop-database',
             '--single-transaction',
             '--skip-ssl',
@@ -1339,18 +1398,21 @@ def test_execute_dump_command_runs_mariadb_dump_without_events():
     ).replace_with(lambda value, config: value)
     flexmock(module).should_receive('parse_extra_options').and_return((), None)
     flexmock(module.database_config).should_receive('resolve_database_option').and_return(None)
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'root',
         'trustsome1',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.dump).should_receive('create_named_pipe_for_dump')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
 
     flexmock(module).should_receive('execute_command').with_args(
         (
             'mariadb-dump',
-            '--defaults-extra-file=/dev/fd/99',
+            defaults_extra_file_flag,
             '--add-drop-database',
             '--single-transaction',
             '--routines',
@@ -1390,18 +1452,21 @@ def test_execute_dump_command_runs_mariadb_dump_without_routines():
     ).replace_with(lambda value, config: value)
     flexmock(module).should_receive('parse_extra_options').and_return((), None)
     flexmock(module.database_config).should_receive('resolve_database_option').and_return(None)
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'root',
         'trustsome1',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.dump).should_receive('create_named_pipe_for_dump')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
 
     flexmock(module).should_receive('execute_command').with_args(
         (
             'mariadb-dump',
-            '--defaults-extra-file=/dev/fd/99',
+            defaults_extra_file_flag,
             '--add-drop-database',
             '--single-transaction',
             '--events',
@@ -1441,18 +1506,21 @@ def test_execute_dump_command_runs_mariadb_dump_without_tablespaces():
     ).replace_with(lambda value, config: value)
     flexmock(module).should_receive('parse_extra_options').and_return((), None)
     flexmock(module.database_config).should_receive('resolve_database_option').and_return(None)
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'root',
         'trustsome1',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.dump).should_receive('create_named_pipe_for_dump')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
 
     flexmock(module).should_receive('execute_command').with_args(
         (
             'mariadb-dump',
-            '--defaults-extra-file=/dev/fd/99',
+            defaults_extra_file_flag,
             '--add-drop-database',
             '--single-transaction',
             '--events',
@@ -1492,18 +1560,21 @@ def test_execute_dump_command_runs_mariadb_dump_with_username_and_password():
     ).replace_with(lambda value, config: value)
     flexmock(module).should_receive('parse_extra_options').and_return((), None)
     flexmock(module.database_config).should_receive('resolve_database_option').and_return(None)
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'root',
         'trustsome1',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.dump).should_receive('create_named_pipe_for_dump')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
 
     flexmock(module).should_receive('execute_command').with_args(
         (
             'mariadb-dump',
-            '--defaults-extra-file=/dev/fd/99',
+            defaults_extra_file_flag,
             '--add-drop-database',
             '--single-transaction',
             '--events',
@@ -1544,18 +1615,21 @@ def test_execute_dump_command_runs_mariadb_dump_with_options():
     ).replace_with(lambda value, config: value)
     flexmock(module).should_receive('parse_extra_options').and_return(('--stuff=such',), None)
     flexmock(module.database_config).should_receive('resolve_database_option').and_return(None)
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'root',
         'trustsome1',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.dump).should_receive('create_named_pipe_for_dump')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
 
     flexmock(module).should_receive('execute_command').with_args(
         (
             'mariadb-dump',
-            '--defaults-extra-file=/dev/fd/99',
+            defaults_extra_file_flag,
             '--stuff=such',
             '--add-drop-database',
             '--single-transaction',
@@ -1597,18 +1671,21 @@ def test_execute_dump_command_runs_non_default_mariadb_dump_with_options():
     ).replace_with(lambda value, config: value)
     flexmock(module).should_receive('parse_extra_options').and_return(('--stuff=such',), None)
     flexmock(module.database_config).should_receive('resolve_database_option').and_return(None)
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'root',
         'trustsome1',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.dump).should_receive('create_named_pipe_for_dump')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
 
     flexmock(module).should_receive('execute_command').with_args(
         (
             'custom_mariadb_dump',  # Custom MariaDB dump command
-            '--defaults-extra-file=/dev/fd/99',
+            defaults_extra_file_flag,
             '--stuff=such',
             '--add-drop-database',
             '--single-transaction',
@@ -1654,7 +1731,13 @@ def test_execute_dump_command_with_duplicate_dump_skips_mariadb_dump():
         'root',
         'trustsome1',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return(
+        (
+            module.borgmatic.descriptor.File_descriptor_reference(
+                '--defaults-extra-file=/dev/fd/99', 99
+            ),
+        )
+    )
     flexmock(module.dump).should_receive('create_named_pipe_for_dump').never()
     flexmock(module).should_receive('execute_command').never()
 
@@ -1674,7 +1757,7 @@ def test_execute_dump_command_with_duplicate_dump_skips_mariadb_dump():
     )
 
 
-def test_execute_dump_command_with_dry_run_skips_mariadb_dump():
+def test_execute_dump_command_with_dry_run_skips_mariadb_dump_and_closes_file_descriptors():
     flexmock(module.dump).should_receive('make_data_source_dump_filename').and_return('dump')
     flexmock(module.os.path).should_receive('exists').and_return(False)
     flexmock(module.borgmatic.hooks.credential.parse).should_receive(
@@ -1686,8 +1769,15 @@ def test_execute_dump_command_with_dry_run_skips_mariadb_dump():
         'root',
         'trustsome1',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return(
+        (
+            module.borgmatic.descriptor.File_descriptor_reference(
+                '--defaults-extra-file=/dev/fd/99', 99
+            ),
+        )
+    )
     flexmock(module.dump).should_receive('create_named_pipe_for_dump')
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors').once()
 
     flexmock(module).should_receive('execute_command').never()
 
@@ -2131,15 +2221,18 @@ def test_restore_data_source_dump_runs_mariadb_with_username_and_password():
     flexmock(module.database_config).should_receive('resolve_database_option').replace_with(
         lambda option, data_source, connection_params=None, restore=False: data_source.get(option)
     )
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'root',
         'trustsome1',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.os).should_receive('environ').and_return({'USER': 'root'})
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command_with_processes').with_args(
-        ('mariadb', '--defaults-extra-file=/dev/fd/99', '--batch'),
+        ('mariadb', defaults_extra_file_flag, '--batch'),
         processes=[extract_process],
         output_log_level=logging.DEBUG,
         input_file=extract_process.stdout,
@@ -2238,17 +2331,20 @@ def test_restore_data_source_dump_with_connection_params_uses_connection_params_
             connection_params or {}
         ).get(option)
     )
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'cliusername',
         'clipassword',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.os).should_receive('environ').and_return({'USER': 'root'})
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command_with_processes').with_args(
         (
             'mariadb',
-            '--defaults-extra-file=/dev/fd/99',
+            defaults_extra_file_flag,
             '--batch',
             '--host',
             'clihost',
@@ -2309,17 +2405,20 @@ def test_restore_data_source_dump_without_connection_params_uses_restore_params_
             f'restore_{option}'
         )
     )
+    defaults_extra_file_flag = module.borgmatic.descriptor.File_descriptor_reference(
+        '--defaults-extra-file=/dev/fd/99', 99
+    )
     flexmock(module).should_receive('make_defaults_file_options').with_args(
         'restoreuser',
         'restorepass',
         None,
-    ).and_return(('--defaults-extra-file=/dev/fd/99',))
+    ).and_return((defaults_extra_file_flag,))
     flexmock(module.os).should_receive('environ').and_return({'USER': 'root'})
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command_with_processes').with_args(
         (
             'mariadb',
-            '--defaults-extra-file=/dev/fd/99',
+            defaults_extra_file_flag,
             '--batch',
             '--host',
             'restorehost',
@@ -2354,7 +2453,7 @@ def test_restore_data_source_dump_without_connection_params_uses_restore_params_
     )
 
 
-def test_restore_data_source_dump_with_dry_run_skips_restore():
+def test_restore_data_source_dump_with_dry_run_skips_restore_and_closes_file_descriptors():
     hook_config = [{'name': 'foo'}]
 
     flexmock(module.borgmatic.hooks.credential.parse).should_receive(
@@ -2368,6 +2467,7 @@ def test_restore_data_source_dump_with_dry_run_skips_restore():
         None,
     ).and_return(())
     flexmock(module.os).should_receive('environ').and_return({'USER': 'root'})
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors').once()
     flexmock(module).should_receive('execute_command_with_processes').never()
 
     module.restore_data_source_dump(

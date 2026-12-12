@@ -6,6 +6,7 @@ import shlex
 
 import borgmatic.borg.pattern
 import borgmatic.config.paths
+import borgmatic.descriptor
 import borgmatic.hooks.credential.parse
 import borgmatic.hooks.data_source.config
 from borgmatic.execute import (
@@ -105,7 +106,12 @@ def make_defaults_file_options(username=None, password=None, defaults_extra_file
     # client child process to inherit the file descriptor.
     os.set_inheritable(read_file_descriptor, True)
 
-    return (f'--defaults-extra-file=/dev/fd/{read_file_descriptor}',)
+    return (
+        borgmatic.descriptor.File_descriptor_reference(
+            f'--defaults-extra-file=/dev/fd/{read_file_descriptor}',
+            read_file_descriptor,
+        ),
+    )
 
 
 EXCLUDED_SYSTEM_DATABASE_NAMES = ('information_schema', 'performance_schema', 'sys')
@@ -253,7 +259,10 @@ def execute_dump_command(
     )
 
     logger.debug(f'Dumping MariaDB database "{database_name}" to {dump_filename}{dry_run_label}')
+
     if dry_run:
+        borgmatic.descriptor.close_file_descriptors(dump_command)
+
         return None
 
     dump.create_named_pipe_for_dump(dump_filename)
@@ -620,7 +629,10 @@ def restore_data_source_dump(
     )
 
     logger.debug(f"Restoring MariaDB database {data_source['name']}{dry_run_label}")
+
     if dry_run:
+        borgmatic.descriptor.close_file_descriptors(restore_command)
+
         return
 
     # Don't give Borg local path so as to error on warnings, as "borg extract" only gives a warning

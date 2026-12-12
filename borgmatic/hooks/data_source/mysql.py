@@ -5,6 +5,7 @@ import shlex
 
 import borgmatic.borg.pattern
 import borgmatic.config.paths
+import borgmatic.descriptor
 import borgmatic.hooks.credential.parse
 import borgmatic.hooks.data_source.config
 import borgmatic.hooks.data_source.mariadb
@@ -176,7 +177,10 @@ def execute_dump_command(
     )
 
     logger.debug(f'Dumping MySQL database "{database_name}" to {dump_filename}{dry_run_label}')
+
     if dry_run:
+        borgmatic.descriptor.close_file_descriptors(dump_command)
+
         return None
 
     dump.create_named_pipe_for_dump(dump_filename)
@@ -547,7 +551,10 @@ def restore_data_source_dump(
     )
 
     logger.debug(f"Restoring MySQL database {data_source['name']}{dry_run_label}")
+
     if dry_run:
+        borgmatic.descriptor.close_file_descriptors(restore_command)
+
         return
 
     # Don't give Borg local path so as to error on warnings, as "borg extract" only gives a warning

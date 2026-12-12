@@ -1495,7 +1495,7 @@ def test_execute_dump_command_with_duplicate_dump_skips_mysqldump():
     )
 
 
-def test_execute_dump_command_with_dry_run_skips_mysqldump():
+def test_execute_dump_command_with_dry_run_skips_mysqldump_and_closes_file_descriptors():
     flexmock(module.dump).should_receive('make_data_source_dump_filename').and_return('dump')
     flexmock(module.os.path).should_receive('exists').and_return(False)
     flexmock(module.borgmatic.hooks.credential.parse).should_receive(
@@ -1509,6 +1509,7 @@ def test_execute_dump_command_with_dry_run_skips_mysqldump():
         'make_defaults_file_options',
     ).with_args('root', 'trustsome1', None).and_return(('--defaults-extra-file=/dev/fd/99',))
     flexmock(module.dump).should_receive('create_named_pipe_for_dump')
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors').once()
 
     flexmock(module).should_receive('execute_command').never()
 
@@ -2200,6 +2201,7 @@ def test_restore_data_source_dump_with_dry_run_skips_restore():
     ).with_args(None, None, None).and_return(())
     flexmock(module.os).should_receive('environ').and_return({'USER': 'root'})
     flexmock(module).should_receive('execute_command_with_processes').never()
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors').once()
 
     module.restore_data_source_dump(
         hook_config,
