@@ -38,7 +38,10 @@ def test_make_password_config_file_pipe_writes_password_to_pipe():
     flexmock(module.os).should_receive('close')
     flexmock(module.os).should_receive('set_inheritable')
 
-    assert module.make_password_config_file_pipe('trustsome1') == '/dev/fd/99'
+    pipe_path = module.make_password_config_file_pipe('trustsome1')
+
+    assert pipe_path == '/dev/fd/99'
+    assert pipe_path.file_descriptor == 99
 
 
 def test_make_password_temporary_config_file_writes_password_to_file():
@@ -679,6 +682,7 @@ def test_restore_data_source_dump_with_dry_run_skips_restore():
     ).replace_with(lambda value, config: value)
     flexmock(module).should_receive('make_password_config_file').and_return(flexmock())
     flexmock(module).should_receive('build_restore_command').and_return(flexmock())
+    flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors').once()
     flexmock(module).should_receive('execute_command_with_processes').never()
 
     module.restore_data_source_dump(

@@ -5,6 +5,7 @@ import tempfile
 
 import borgmatic.borg.pattern
 import borgmatic.config.paths
+import borgmatic.descriptor
 import borgmatic.hooks.credential.parse
 import borgmatic.hooks.data_source.config
 from borgmatic.execute import execute_command, execute_command_with_processes
@@ -59,7 +60,10 @@ def make_password_config_file_pipe(password):
     # client child process to inherit the file descriptor.
     os.set_inheritable(read_file_descriptor, True)
 
-    return f'/dev/fd/{read_file_descriptor}'
+    return borgmatic.descriptor.File_descriptor_reference(
+        f'/dev/fd/{read_file_descriptor}',
+        read_file_descriptor,
+    )
 
 
 def make_password_temporary_config_file(password, borgmatic_runtime_directory):
@@ -469,7 +473,10 @@ def restore_data_source_dump(
     )
 
     logger.debug(f'Restoring MongoDB database {data_source["name"]}{dry_run_label}')
+
     if dry_run:
+        borgmatic.descriptor.close_file_descriptors(restore_command)
+
         return
 
     # Don't give Borg local path so as to error on warnings, as "borg extract" only gives a warning
