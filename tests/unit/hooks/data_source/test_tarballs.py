@@ -694,6 +694,8 @@ def test_restore_data_source_dump_exports_and_rewrites_and_saves_tarball():
     flexmock(module.borgmatic.execute).should_receive('Generator_reader').and_return(
         extract_reader := flexmock()
     )
+    flexmock(module.contextlib).should_receive('closing').never()
+    flexmock(module.contextlib).should_receive('nullcontext').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('log_outputs').and_return(flexmock())
     source_members = [
         flexmock(name='dir', isfile=lambda: False),
@@ -750,6 +752,8 @@ def test_restore_data_source_dump_prefers_restore_path_to_path():
     flexmock(module.borgmatic.execute).should_receive('Generator_reader').and_return(
         extract_reader := flexmock()
     )
+    flexmock(module.contextlib).should_receive('closing').never()
+    flexmock(module.contextlib).should_receive('nullcontext').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('log_outputs').and_return(flexmock())
     source_members = [
         flexmock(name='dir', isfile=lambda: False),
@@ -806,6 +810,8 @@ def test_restore_data_source_dump_prefers_connection_params_restore_path_to_conf
     flexmock(module.borgmatic.execute).should_receive('Generator_reader').and_return(
         extract_reader := flexmock()
     )
+    flexmock(module.contextlib).should_receive('closing').never()
+    flexmock(module.contextlib).should_receive('nullcontext').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('log_outputs').and_return(flexmock())
     source_members = [
         flexmock(name='dir', isfile=lambda: False),
@@ -862,6 +868,8 @@ def test_restore_data_source_dump_with_missing_tarball_exports_and_rewrites_and_
     flexmock(module.borgmatic.execute).should_receive('Generator_reader').and_return(
         extract_reader := flexmock()
     )
+    flexmock(module.contextlib).should_receive('closing').never()
+    flexmock(module.contextlib).should_receive('nullcontext').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('log_outputs').and_return(flexmock())
     exported_members = [
         flexmock(name='dir', isfile=lambda: False),
@@ -918,6 +926,8 @@ def test_restore_data_source_dump_with_dry_run_skips_tarball_remove_and_write():
     flexmock(module.borgmatic.execute).should_receive('Generator_reader').and_return(
         extract_reader := flexmock()
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
+    flexmock(module.contextlib).should_receive('nullcontext').never()
     flexmock(module.borgmatic.execute).should_receive('log_outputs').and_return(flexmock())
     exported_members = [
         flexmock(name='dir', isfile=lambda: False),
@@ -979,6 +989,8 @@ def test_restore_data_source_dump_with_no_compression_exports_and_rewrites_and_s
     flexmock(module.borgmatic.execute).should_receive('Generator_reader').and_return(
         extract_reader := flexmock()
     )
+    flexmock(module.contextlib).should_receive('closing').never()
+    flexmock(module.contextlib).should_receive('nullcontext').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('log_outputs').and_return(flexmock())
     exported_members = [
         flexmock(name='dir', isfile=lambda: False),
@@ -1058,6 +1070,8 @@ def test_restore_data_source_dump_with_exported_member_missing_from_manifest_ski
     flexmock(module.borgmatic.execute).should_receive('Generator_reader').and_return(
         extract_reader := flexmock()
     )
+    flexmock(module.contextlib).should_receive('closing').never()
+    flexmock(module.contextlib).should_receive('nullcontext').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('log_outputs').and_return(flexmock())
     exported_members = [
         flexmock(name='dir', isfile=lambda: False),
@@ -1120,6 +1134,8 @@ def test_restore_data_source_dump_with_caught_error_raises(error):
     flexmock(module.borgmatic.execute).should_receive('Generator_reader').and_return(
         extract_reader := flexmock()
     )
+    flexmock(module.contextlib).should_receive('closing').never()
+    flexmock(module.contextlib).should_receive('nullcontext').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('log_outputs').and_return(flexmock())
     flexmock(module.tarfile).should_receive('open').with_args(
         mode='r|',

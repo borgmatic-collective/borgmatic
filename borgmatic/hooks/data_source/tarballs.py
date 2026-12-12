@@ -644,6 +644,7 @@ def restore_data_source_dump(
                 output_raw_bytes=True,
             )
         ) as extract_reader,
+        contextlib.closing(write_buffer) if write_buffer else contextlib.nullcontext(),
     ):
         # Stream the "export-tar" from the Borg archive, rewrite it on-the-fly to add missing manifest
         # metadata, and write it out to a destination tarball on disk.
