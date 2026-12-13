@@ -302,7 +302,7 @@ def test_write_configuration_does_not_raise():
     flexmock(os.path).should_receive('exists').and_return(False)
     flexmock(os).should_receive('makedirs')
     builtins = flexmock(sys.modules['builtins'])
-    builtins.should_receive('open').and_return(StringIO())
+    builtins.should_receive('open').and_return(flexmock(write=lambda data: None))
     flexmock(os).should_receive('chmod')
 
     module.write_configuration('config.yaml', 'config: yaml')
@@ -325,7 +325,7 @@ def test_write_configuration_with_already_existing_directory_does_not_raise():
     flexmock(os.path).should_receive('exists').and_return(False)
     flexmock(os).should_receive('makedirs').and_raise(FileExistsError)
     builtins = flexmock(sys.modules['builtins'])
-    builtins.should_receive('open').and_return(StringIO())
+    builtins.should_receive('open').and_return(flexmock(write=lambda data: None))
     flexmock(os).should_receive('chmod')
 
     module.write_configuration('config.yaml', 'config: yaml')
@@ -424,7 +424,9 @@ def test_add_comments_to_configuration_object_with_skip_first_field_does_not_com
 
 def test_generate_sample_configuration_does_not_raise():
     builtins = flexmock(sys.modules['builtins'])
-    builtins.should_receive('open').with_args('schema.yaml', encoding='utf-8').and_return('')
+    builtins.should_receive('open').with_args('schema.yaml', encoding='utf-8').and_return(
+        flexmock()
+    )
     flexmock(module.ruamel.yaml).should_receive('YAML').and_return(
         flexmock(load=lambda filename: {})
     )
@@ -440,7 +442,9 @@ def test_generate_sample_configuration_does_not_raise():
 
 def test_generate_sample_configuration_with_destination_directory_error():
     builtins = flexmock(sys.modules['builtins'])
-    builtins.should_receive('open').with_args('schema.yaml', encoding='utf-8').and_return('')
+    builtins.should_receive('open').with_args('schema.yaml', encoding='utf-8').and_return(
+        flexmock()
+    )
     flexmock(module.ruamel.yaml).should_receive('YAML').and_return(
         flexmock(load=lambda filename: {})
     )
@@ -458,7 +462,9 @@ def test_generate_sample_configuration_with_destination_directory_error():
 
 def test_generate_sample_configuration_with_source_filename_omits_empty_bootstrap_field():
     builtins = flexmock(sys.modules['builtins'])
-    builtins.should_receive('open').with_args('schema.yaml', encoding='utf-8').and_return('')
+    builtins.should_receive('open').with_args('schema.yaml', encoding='utf-8').and_return(
+        flexmock()
+    )
     flexmock(module.ruamel.yaml).should_receive('YAML').and_return(
         flexmock(load=lambda filename: {})
     )
@@ -480,7 +486,9 @@ def test_generate_sample_configuration_with_source_filename_omits_empty_bootstra
 
 def test_generate_sample_configuration_with_source_filename_keeps_non_empty_bootstrap_field():
     builtins = flexmock(sys.modules['builtins'])
-    builtins.should_receive('open').with_args('schema.yaml', encoding='utf-8').and_return('')
+    builtins.should_receive('open').with_args('schema.yaml', encoding='utf-8').and_return(
+        flexmock()
+    )
     flexmock(module.ruamel.yaml).should_receive('YAML').and_return(
         flexmock(load=lambda filename: {})
     )
@@ -501,7 +509,9 @@ def test_generate_sample_configuration_with_source_filename_keeps_non_empty_boot
 
 def test_generate_sample_configuration_with_dry_run_does_not_write_file():
     builtins = flexmock(sys.modules['builtins'])
-    builtins.should_receive('open').with_args('schema.yaml', encoding='utf-8').and_return('')
+    builtins.should_receive('open').with_args('schema.yaml', encoding='utf-8').and_return(
+        flexmock()
+    )
     flexmock(module.ruamel.yaml).should_receive('YAML').and_return(
         flexmock(load=lambda filename: {})
     )
@@ -517,7 +527,9 @@ def test_generate_sample_configuration_with_dry_run_does_not_write_file():
 
 def test_generate_sample_configuration_with_split_writes_each_option_to_file():
     builtins = flexmock(sys.modules['builtins'])
-    builtins.should_receive('open').with_args('schema.yaml', encoding='utf-8').and_return('')
+    builtins.should_receive('open').with_args('schema.yaml', encoding='utf-8').and_return(
+        flexmock()
+    )
     builtins.should_receive('open').with_args(
         'dest/options.json', 'w', encoding='utf-8'
     ).and_return(flexmock())
@@ -552,7 +564,9 @@ def test_generate_sample_configuration_with_split_writes_each_option_to_file():
 
 def test_generate_sample_configuration_with_split_and_file_destination_errors():
     builtins = flexmock(sys.modules['builtins'])
-    builtins.should_receive('open').with_args('schema.yaml', encoding='utf-8').and_return('')
+    builtins.should_receive('open').with_args('schema.yaml', encoding='utf-8').and_return(
+        flexmock()
+    )
     flexmock(module.ruamel.yaml).should_receive('YAML').and_return(
         flexmock(load=lambda filename: {})
     )

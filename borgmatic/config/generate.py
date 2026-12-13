@@ -360,7 +360,9 @@ def generate_sample_configuration(
     If a source filename is provided, merge the parsed contents of that configuration into the
     generated configuration.
     '''
-    schema = ruamel.yaml.YAML(typ='safe').load(open(schema_filename, encoding='utf-8'))
+    with open(schema_filename, encoding='utf-8') as schema_file:
+        schema = ruamel.yaml.YAML(typ='safe').load(schema_file)
+
     source_config = None
 
     if source_filename:
@@ -398,10 +400,13 @@ def generate_sample_configuration(
             )
 
         # Also dump a manifest listing all the options we've written.
-        json.dump(
-            {'option_names': list(destination_config.keys())},
-            open(os.path.join(destination_path, 'options.json'), 'w', encoding='utf-8'),
-        )
+        with open(
+            os.path.join(destination_path, 'options.json'), 'w', encoding='utf-8'
+        ) as destination_file:
+            json.dump(
+                {'option_names': list(destination_config.keys())},
+                destination_file,
+            )
 
         return
 
