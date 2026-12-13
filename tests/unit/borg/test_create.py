@@ -1291,6 +1291,7 @@ def test_create_archive_calls_borg_with_flags():
     flexmock(module).should_receive('make_base_create_command').and_return(
         (('borg', 'create'), REPO_ARCHIVE, flexmock()),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.environment).should_receive('make_environment')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command').with_args(
@@ -1327,6 +1328,7 @@ def test_create_archive_calls_borg_with_environment():
     flexmock(module).should_receive('make_base_create_command').and_return(
         (('borg', 'create'), REPO_ARCHIVE, flexmock()),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     environment = {'BORG_THINGY': 'YUP'}
     flexmock(module.environment).should_receive('make_environment').and_return(environment)
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
@@ -1364,6 +1366,7 @@ def test_create_archive_with_log_info_calls_borg_with_info_flag():
     flexmock(module).should_receive('make_base_create_command').and_return(
         (('borg', 'create'), REPO_ARCHIVE, flexmock()),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.environment).should_receive('make_environment')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command').with_args(
@@ -1400,6 +1403,7 @@ def test_create_archive_with_log_info_and_json_suppresses_most_borg_output():
     flexmock(module).should_receive('make_base_create_command').and_return(
         (('borg', 'create'), REPO_ARCHIVE, flexmock()),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.environment).should_receive('make_environment')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command_and_capture_output').with_args(
@@ -1435,6 +1439,7 @@ def test_create_archive_with_log_debug_calls_borg_with_debug_flag():
     flexmock(module).should_receive('make_base_create_command').and_return(
         (('borg', 'create'), REPO_ARCHIVE, flexmock()),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.environment).should_receive('make_environment')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command').with_args(
@@ -1471,6 +1476,7 @@ def test_create_archive_with_log_debug_and_json_suppresses_most_borg_output():
     flexmock(module).should_receive('make_base_create_command').and_return(
         (('borg', 'create'), REPO_ARCHIVE, flexmock()),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.environment).should_receive('make_environment')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command_and_capture_output').with_args(
@@ -1508,6 +1514,7 @@ def test_create_archive_with_stats_and_dry_run_calls_borg_without_stats():
     flexmock(module).should_receive('make_base_create_command').and_return(
         (('borg', 'create', '--dry-run'), REPO_ARCHIVE, flexmock()),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.environment).should_receive('make_environment')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command').with_args(
@@ -1547,6 +1554,7 @@ def test_create_archive_with_quick_stats_and_dry_run_calls_borg_without_quick_st
     flexmock(module).should_receive('make_base_create_command').and_return(
         (('borg', 'create', '--dry-run'), REPO_ARCHIVE, flexmock()),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.environment).should_receive('make_environment')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command').with_args(
@@ -1584,6 +1592,7 @@ def test_create_archive_with_working_directory_calls_borg_with_working_directory
     flexmock(module).should_receive('make_base_create_command').and_return(
         (('borg', 'create'), REPO_ARCHIVE, flexmock()),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.environment).should_receive('make_environment')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
         '/working/dir',
@@ -1623,6 +1632,7 @@ def test_create_archive_with_exit_codes_calls_borg_using_them():
     flexmock(module).should_receive('make_base_create_command').and_return(
         (('borg', 'create'), REPO_ARCHIVE, flexmock()),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.environment).should_receive('make_environment')
     borg_exit_codes = flexmock()
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
@@ -1661,6 +1671,7 @@ def test_create_archive_with_stats_calls_borg_with_stats_flag_and_answer_output_
     flexmock(module).should_receive('make_base_create_command').and_return(
         (('borg', 'create'), REPO_ARCHIVE, flexmock()),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.environment).should_receive('make_environment')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command').with_args(
@@ -1702,6 +1713,7 @@ def test_create_archive_with_files_calls_borg_with_answer_output_log_level():
             flexmock(),
         ),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.environment).should_receive('make_environment')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command').with_args(
@@ -1739,6 +1751,7 @@ def test_create_archive_with_progress_and_log_info_calls_borg_with_progress_flag
     flexmock(module).should_receive('make_base_create_command').and_return(
         (('borg', 'create'), REPO_ARCHIVE, flexmock()),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.environment).should_receive('make_environment')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command').with_args(
@@ -1776,6 +1789,7 @@ def test_create_archive_with_progress_calls_borg_with_progress_flag():
     flexmock(module).should_receive('make_base_create_command').and_return(
         (('borg', 'create'), REPO_ARCHIVE, flexmock()),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.environment).should_receive('make_environment')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command').with_args(
@@ -1818,6 +1832,7 @@ def test_create_archive_with_progress_and_stream_processes_calls_borg_with_progr
             flexmock(),
         ),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.environment).should_receive('make_environment')
     create_command = ('borg', 'create', '--read-special', '--progress', *REPO_ARCHIVE)
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
@@ -1868,6 +1883,7 @@ def test_create_archive_with_json_calls_borg_with_json_flag():
     flexmock(module).should_receive('make_base_create_command').and_return(
         (('borg', 'create'), REPO_ARCHIVE, flexmock()),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.environment).should_receive('make_environment')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command_and_capture_output').with_args(
@@ -1903,6 +1919,7 @@ def test_create_archive_with_stats_and_json_calls_borg_without_stats_flag():
     flexmock(module).should_receive('make_base_create_command').and_return(
         (('borg', 'create'), REPO_ARCHIVE, flexmock()),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.environment).should_receive('make_environment')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command_and_capture_output').with_args(
@@ -1939,6 +1956,7 @@ def test_create_archive_with_quick_stats_and_json_calls_borg_without_quick_stats
     flexmock(module).should_receive('make_base_create_command').and_return(
         (('borg', 'create'), REPO_ARCHIVE, flexmock()),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.environment).should_receive('make_environment')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command_and_capture_output').with_args(
@@ -1974,6 +1992,7 @@ def test_create_archive_with_comment_calls_borg_with_comment_flag():
     flexmock(module).should_receive('make_base_create_command').and_return(
         (('borg', 'create', '--comment', 'a comment'), REPO_ARCHIVE, flexmock()),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.environment).should_receive('make_environment')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
     flexmock(module).should_receive('execute_command').with_args(
@@ -2012,6 +2031,7 @@ def test_create_archive_calls_borg_with_working_directory():
     flexmock(module).should_receive('make_base_create_command').and_return(
         (('borg', 'create'), REPO_ARCHIVE, flexmock()),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.environment).should_receive('make_environment')
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
         '/working/dir',

@@ -1,3 +1,4 @@
+import contextlib
 import itertools
 import logging
 import os
@@ -69,46 +70,49 @@ def collect_spot_check_source_paths(
     )
     working_directory = borgmatic.config.paths.get_working_directory(config)
 
-    (create_flags, create_positional_arguments, _) = borgmatic.borg.create.make_base_create_command(
-        dry_run=True,
-        repository_path=repository['path'],
-        # Omit "progress" because it interferes with "list_details".
-        config=dict(config, progress=False, list_details=True),
-        patterns=patterns,
-        local_borg_version=local_borg_version,
-        global_arguments=global_arguments,
-        borgmatic_runtime_directory=borgmatic_runtime_directory,
-        local_path=local_path,
-        remote_path=remote_path,
-        stream_processes=stream_processes,
-    )
-
-    path_lines = borgmatic.execute.execute_command_and_capture_output(
-        create_flags + create_positional_arguments,
-        capture_stderr=True,
-        environment=borgmatic.borg.environment.make_environment(config),
-        working_directory=working_directory,
-        borg_local_path=local_path,
-        borg_exit_codes=config.get('borg_exit_codes'),
-    )
-
-    paths = (
-        path_line.split(' ', 1)[1]
-        for path_line in path_lines
-        if path_line and path_line.startswith(('- ', '+ '))
-    )
-
-    return tuple(
-        # Use dict.fromkeys() to deduplicate file paths, which are present in Borg's dry run output
-        # when there are overlapping source patterns. For instance, if both "/foo" and
-        # "/foo/file.txt" are in configured patterns, then "/foo/file.txt" will show up in Borg's
-        # dry run output twice.
-        dict.fromkeys(
-            path
-            for path in paths
-            if borg_parity_source_path(os.path.join(working_directory or '', path))
+    (create_flags, create_positional_arguments, patterns_file) = (
+        borgmatic.borg.create.make_base_create_command(
+            dry_run=True,
+            repository_path=repository['path'],
+            # Omit "progress" because it interferes with "list_details".
+            config=dict(config, progress=False, list_details=True),
+            patterns=patterns,
+            local_borg_version=local_borg_version,
+            global_arguments=global_arguments,
+            borgmatic_runtime_directory=borgmatic_runtime_directory,
+            local_path=local_path,
+            remote_path=remote_path,
+            stream_processes=stream_processes,
         )
     )
+
+    with contextlib.closing(patterns_file):
+        path_lines = borgmatic.execute.execute_command_and_capture_output(
+            create_flags + create_positional_arguments,
+            capture_stderr=True,
+            environment=borgmatic.borg.environment.make_environment(config),
+            working_directory=working_directory,
+            borg_local_path=local_path,
+            borg_exit_codes=config.get('borg_exit_codes'),
+        )
+
+        paths = (
+            path_line.split(' ', 1)[1]
+            for path_line in path_lines
+            if path_line and path_line.startswith(('- ', '+ '))
+        )
+
+        return tuple(
+            # Use dict.fromkeys() to deduplicate file paths, which are present in Borg's dry run output
+            # when there are overlapping source patterns. For instance, if both "/foo" and
+            # "/foo/file.txt" are in configured patterns, then "/foo/file.txt" will show up in Borg's
+            # dry run output twice.
+            dict.fromkeys(
+                path
+                for path in paths
+                if borg_parity_source_path(os.path.join(working_directory or '', path))
+            )
+        )
 
 
 def collect_spot_check_archive_paths(

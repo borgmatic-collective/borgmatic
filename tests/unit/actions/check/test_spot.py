@@ -50,6 +50,7 @@ def test_collect_spot_check_source_paths_parses_borg_output_and_includes_bootstr
         remote_path=object,
         stream_processes=True,
     ).and_return((('borg', 'create'), ('repo::archive',), flexmock()))
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         flexmock(),
     )
@@ -95,6 +96,7 @@ def test_collect_spot_check_source_paths_with_non_borg_parity_paths_omits_them()
         remote_path=object,
         stream_processes=True,
     ).and_return((('borg', 'create'), ('repo::archive',), flexmock()))
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         flexmock(),
     )
@@ -145,6 +147,7 @@ def test_collect_spot_check_source_paths_omits_progress_from_create_dry_run_comm
         remote_path=object,
         stream_processes=False,
     ).and_return((('borg', 'create'), ('repo::archive',), flexmock()))
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         flexmock(),
     )
@@ -190,6 +193,7 @@ def test_collect_spot_check_source_paths_passes_through_stream_processes_false()
         remote_path=object,
         stream_processes=False,
     ).and_return((('borg', 'create'), ('repo::archive',), flexmock()))
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         flexmock(),
     )
@@ -235,6 +239,7 @@ def test_collect_spot_check_source_paths_without_working_directory_parses_borg_o
         remote_path=object,
         stream_processes=True,
     ).and_return((('borg', 'create'), ('repo::archive',), flexmock()))
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         flexmock(),
     )
@@ -366,6 +371,7 @@ def test_collect_spot_check_source_paths_uses_working_directory():
         remote_path=object,
         stream_processes=True,
     ).and_return((('borg', 'create'), ('repo::archive',), flexmock()))
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         flexmock(),
     )
@@ -418,6 +424,7 @@ def test_collect_spot_check_source_paths_deduplicates_borg_output_paths():
         remote_path=object,
         stream_processes=True,
     ).and_return((('borg', 'create'), ('repo::archive',), flexmock()))
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         flexmock(),
     )

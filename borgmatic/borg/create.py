@@ -1,3 +1,4 @@
+import contextlib
 import logging
 import os
 import pathlib
@@ -373,7 +374,7 @@ def create_archive(
 
     working_directory = borgmatic.config.paths.get_working_directory(config)
 
-    (create_flags, create_positional_arguments, _) = make_base_create_command(
+    (create_flags, create_positional_arguments, patterns_file) = make_base_create_command(
         dry_run,
         repository_path,
         config,
@@ -389,41 +390,63 @@ def create_archive(
         stream_processes,
     )
 
-    if json:
-        output_log_level = None
-    elif config.get('list_details') or (
-        config.get('statistics') in ('standard', 'quick') and not dry_run
-    ):
-        output_log_level = logging.ANSWER
-    else:
-        output_log_level = logging.INFO
+    with contextlib.closing(patterns_file):
+        if json:
+            output_log_level = None
+        elif config.get('list_details') or (
+            config.get('statistics') in ('standard', 'quick') and not dry_run
+        ):
+            output_log_level = logging.ANSWER
+        else:
+            output_log_level = logging.INFO
 
-    # The progress output isn't compatible with captured and logged output, as progress messes with
-    # the terminal directly.
-    output_file = DO_NOT_CAPTURE if config.get('progress') else None
+        # The progress output isn't compatible with captured and logged output, as progress messes with
+        # the terminal directly.
+        output_file = DO_NOT_CAPTURE if config.get('progress') else None
 
-    create_flags += (
-        (('--info',) if logger.getEffectiveLevel() == logging.INFO and not json else ())
-        + (
-            ('--stats',)
-            if config.get('statistics') == 'standard' and not json and not dry_run
-            else ()
+        create_flags += (
+            (('--info',) if logger.getEffectiveLevel() == logging.INFO and not json else ())
+            + (
+                ('--stats',)
+                if config.get('statistics') == 'standard' and not json and not dry_run
+                else ()
+            )
+            + (
+                ('--quick-stats',)
+                if config.get('statistics') == 'quick' and not json and not dry_run
+                else ()
+            )
+            + (('--debug', '--show-rc') if logger.isEnabledFor(logging.DEBUG) and not json else ())
+            + (('--progress',) if config.get('progress') else ())
+            + (('--json',) if json else ())
         )
-        + (
-            ('--quick-stats',)
-            if config.get('statistics') == 'quick' and not json and not dry_run
-            else ()
-        )
-        + (('--debug', '--show-rc') if logger.isEnabledFor(logging.DEBUG) and not json else ())
-        + (('--progress',) if config.get('progress') else ())
-        + (('--json',) if json else ())
-    )
-    borg_exit_codes = config.get('borg_exit_codes')
+        borg_exit_codes = config.get('borg_exit_codes')
 
-    if stream_processes:
-        yield from execute_command_with_processes(
+        if stream_processes:
+            yield from execute_command_with_processes(
+                create_flags + create_positional_arguments,
+                stream_processes,
+                output_log_level,
+                output_file,
+                working_directory=working_directory,
+                environment=environment.make_environment(config),
+                borg_local_path=local_path,
+                borg_exit_codes=borg_exit_codes,
+            )
+            return
+
+        if output_log_level is None:
+            yield from execute_command_and_capture_output(
+                create_flags + create_positional_arguments,
+                working_directory=working_directory,
+                environment=environment.make_environment(config),
+                borg_local_path=local_path,
+                borg_exit_codes=borg_exit_codes,
+            )
+            return
+
+        execute_command(
             create_flags + create_positional_arguments,
-            stream_processes,
             output_log_level,
             output_file,
             working_directory=working_directory,
@@ -431,24 +454,3 @@ def create_archive(
             borg_local_path=local_path,
             borg_exit_codes=borg_exit_codes,
         )
-        return
-
-    if output_log_level is None:
-        yield from execute_command_and_capture_output(
-            create_flags + create_positional_arguments,
-            working_directory=working_directory,
-            environment=environment.make_environment(config),
-            borg_local_path=local_path,
-            borg_exit_codes=borg_exit_codes,
-        )
-        return
-
-    execute_command(
-        create_flags + create_positional_arguments,
-        output_log_level,
-        output_file,
-        working_directory=working_directory,
-        environment=environment.make_environment(config),
-        borg_local_path=local_path,
-        borg_exit_codes=borg_exit_codes,
-    )
