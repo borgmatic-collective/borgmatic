@@ -25,6 +25,7 @@ def test_diff_calls_borg_with_archives():
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         environment
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('execute_command').with_args(
         full_command=(
             'borg',
@@ -80,6 +81,7 @@ def test_diff_with_local_path_calls_borg_with_it():
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         environment
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('execute_command').with_args(
         full_command=(
             'borg6',
@@ -138,6 +140,7 @@ def test_diff_with_remote_path_calls_borg_with_it():
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         environment
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('execute_command').with_args(
         full_command=(
             'borg',
@@ -195,6 +198,7 @@ def test_diff_with_remote_and_feature_available_path_calls_borg_without_remote_p
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         environment
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('execute_command').with_args(
         full_command=(
             'borg',
@@ -250,6 +254,7 @@ def test_diff_with_lock_wait_calls_borg_with_it():
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         environment
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('execute_command').with_args(
         full_command=(
             'borg',
@@ -308,6 +313,7 @@ def test_diff_with_log_level_info_calls_borg_with_info_flag():
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         environment
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('execute_command').with_args(
         full_command=(
             'borg',
@@ -365,6 +371,7 @@ def test_diff_with_log_level_debug_calls_borg_with_debug_flags():
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         environment
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('execute_command').with_args(
         full_command=(
             'borg',
@@ -423,6 +430,7 @@ def test_diff_with_only_patterns_calls_borg_with_configured_pattern_paths():
         environment
     )
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('execute_command').with_args(
         full_command=(
             'borg',
@@ -480,6 +488,7 @@ def test_diff_with_numeric_ids_calls_borg_with_numeric_ids_flag():
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         environment
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('execute_command').with_args(
         full_command=(
             'borg',
@@ -541,6 +550,7 @@ def test_diff_with_numeric_ids_and_feature_not_available_calls_borg_with_numeric
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         environment
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('execute_command').with_args(
         full_command=(
             'borg',
@@ -597,6 +607,7 @@ def test_diff_with_same_chunker_params_calls_borg_with_it():
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         environment
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('execute_command').with_args(
         full_command=(
             'borg',
@@ -653,6 +664,7 @@ def test_diff_with_sort_keys_calls_borg_with_formatted_sort_by_flags():
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         environment
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('execute_command').with_args(
         full_command=(
             'borg',
@@ -710,6 +722,7 @@ def test_diff_with_content_only_calls_borg_with_it():
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         environment
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('execute_command').with_args(
         full_command=(
             'borg',
@@ -766,6 +779,7 @@ def test_diff_with_extra_borg_options_calls_borg_with_them():
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         environment
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('execute_command').with_args(
         full_command=(
             'borg',
@@ -828,6 +842,7 @@ def test_diff_without_separate_repository_archive_feature_available_calls_borg_j
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         environment
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('execute_command').with_args(
         full_command=(
             'borg',
@@ -881,6 +896,7 @@ def test_diff_with_json_calls_borg_with_json_lines():
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         environment
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('execute_command').with_args(
         full_command=(
             'borg',
@@ -938,6 +954,7 @@ def test_diff_with_json_and_log_level_info_calls_borg_without_info_flag():
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         environment
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('execute_command').with_args(
         full_command=(
             'borg',
@@ -995,6 +1012,7 @@ def test_diff_with_json_and_log_level_debug_calls_borg_without_debug_flags():
     flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
         environment
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     flexmock(module.borgmatic.execute).should_receive('execute_command').with_args(
         full_command=(
             'borg',

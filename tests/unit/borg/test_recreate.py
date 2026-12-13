@@ -34,6 +34,7 @@ def test_recreate_calls_borg_with_required_flags():
             'repo',
         ),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(('borg', 'recreate', '--log-json', '--repo', 'repo'))
     insert_logging_mock(logging.WARNING)
 
@@ -70,6 +71,7 @@ def test_recreate_with_dry_run_calls_borg_with_dry_run_flag():
             'repo',
         ),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(('borg', 'recreate', '--log-json', '--dry-run', '--repo', 'repo'))
     insert_logging_mock(logging.WARNING)
 
@@ -111,6 +113,7 @@ def test_recreate_with_remote_path():
             'repo',
         ),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(
         ('borg', 'recreate', '--remote-path', 'borg1', '--log-json', '--repo', 'repo')
     )
@@ -154,6 +157,7 @@ def test_recreate_with_feature_available_omits_remote_path():
             'repo',
         ),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(('borg', 'recreate', '--log-json', '--repo', 'repo'))
     insert_logging_mock(logging.WARNING)
 
@@ -190,6 +194,7 @@ def test_recreate_with_lock_wait():
             'repo',
         ),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(
         ('borg', 'recreate', '--log-json', '--lock-wait', '5', '--repo', 'repo')
     )
@@ -227,6 +232,7 @@ def test_recreate_with_extra_borg_options():
             'repo',
         ),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(
         ('borg', 'recreate', '--log-json', '--extra', 'value with space', '--repo', 'repo')
     )
@@ -264,6 +270,7 @@ def test_recreate_with_log_info():
             'repo',
         ),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(('borg', 'recreate', '--log-json', '--info', '--repo', 'repo'))
     insert_logging_mock(logging.INFO)
 
@@ -299,6 +306,7 @@ def test_recreate_with_log_debug():
             'repo',
         ),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(
         ('borg', 'recreate', '--log-json', '--debug', '--show-rc', '--repo', 'repo')
     )
@@ -338,6 +346,7 @@ def test_recreate_with_list_config_calls_borg_with_list_flag():
     flexmock(module.borgmatic.borg.flags).should_receive('make_list_filter_flags').and_return(
         'AME+-',
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(
         ('borg', 'recreate', '--log-json', '--list', '--filter', 'AME+-', '--repo', 'repo'),
     )
@@ -376,6 +385,7 @@ def test_recreate_with_patterns_from_flag():
     )
     mock_patterns_file = flexmock(name='patterns_file')
     flexmock(module).should_receive('write_patterns_file').and_return(mock_patterns_file)
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(
         ('borg', 'recreate', '--log-json', '--patterns-from', 'patterns_file', '--repo', 'repo'),
     )
@@ -415,6 +425,7 @@ def test_recreate_with_exclude_flags():
     flexmock(module.borgmatic.borg.flags).should_receive('make_exclude_flags').and_return(
         ('--exclude', 'pattern'),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(
         ('borg', 'recreate', '--log-json', '--exclude', 'pattern', '--repo', 'repo')
     )
@@ -452,6 +463,7 @@ def test_recreate_with_target_flag():
             'repo',
         ),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(
         ('borg', 'recreate', '--log-json', '--target', 'new-archive', '--repo', 'repo')
     )
@@ -489,6 +501,7 @@ def test_recreate_with_comment_flag():
             'repo',
         ),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(
         (
             'borg',
@@ -534,6 +547,7 @@ def test_recreate_with_timestamp_flag():
             'repo',
         ),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(
         ('borg', 'recreate', '--log-json', '--timestamp', '2023-10-01T12:00:00', '--repo', 'repo'),
     )
@@ -571,6 +585,7 @@ def test_recreate_with_compression_flag():
             'repo',
         ),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(
         ('borg', 'recreate', '--log-json', '--compression', 'lz4', '--repo', 'repo')
     )
@@ -608,6 +623,7 @@ def test_recreate_with_chunker_params_flag():
             'repo',
         ),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(
         ('borg', 'recreate', '--log-json', '--chunker-params', '19,23,21,4095', '--repo', 'repo'),
     )
@@ -645,6 +661,7 @@ def test_recreate_with_recompress_flag():
             'repo',
         ),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(
         ('borg', 'recreate', '--log-json', '--recompress', 'always', '--repo', 'repo')
     )
@@ -682,6 +699,7 @@ def test_recreate_with_match_archives_star():
             'repo',
         ),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(('borg', 'recreate', '--log-json', '--repo', 'repo'))
     insert_logging_mock(logging.WARNING)
 
@@ -717,6 +735,7 @@ def test_recreate_with_match_archives_regex():
             'repo',
         ),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(('borg', 'recreate', '--log-json', '--repo', 'repo'))
     insert_logging_mock(logging.WARNING)
 
@@ -752,6 +771,7 @@ def test_recreate_with_match_archives_shell():
             'repo',
         ),
     )
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(('borg', 'recreate', '--log-json', '--repo', 'repo'))
     insert_logging_mock(logging.WARNING)
 
@@ -787,6 +807,7 @@ def test_recreate_with_match_archives_and_feature_available_calls_borg_with_matc
         ('--repo', 'repo'),
     )
     flexmock(module.borgmatic.borg.flags).should_receive('make_repository_archive_flags').never()
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(
         ('borg', 'recreate', '--log-json', '--repo', 'repo', '--match-archives', 'foo-*')
     )
@@ -824,6 +845,7 @@ def test_recreate_with_archives_flag_and_feature_available_calls_borg_with_match
         ('--repo', 'repo'),
     )
     flexmock(module.borgmatic.borg.flags).should_receive('make_repository_archive_flags').never()
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(
         ('borg', 'recreate', '--log-json', '--repo', 'repo', '--match-archives', 'archive'),
     )
@@ -857,6 +879,7 @@ def test_recreate_with_match_archives_and_feature_not_available_calls_borg_witho
         ('repo',),
     )
     flexmock(module.borgmatic.borg.flags).should_receive('make_repository_archive_flags').never()
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(('borg', 'recreate', '--log-json', 'repo'))
     insert_logging_mock(logging.WARNING)
 
@@ -888,6 +911,7 @@ def test_recreate_with_archives_flags_and_feature_not_available_calls_borg_with_
         'make_repository_archive_flags',
     ).and_return(('repo::archive',))
     flexmock(module.borgmatic.borg.flags).should_receive('make_repository_flags').never()
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
     insert_execute_command_mock(('borg', 'recreate', '--log-json', 'repo::archive'))
     insert_logging_mock(logging.WARNING)
 

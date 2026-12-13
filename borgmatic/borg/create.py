@@ -390,7 +390,7 @@ def create_archive(
         stream_processes,
     )
 
-    with contextlib.closing(patterns_file):
+    with contextlib.closing(patterns_file) if patterns_file else contextlib.nullcontext():
         if json:
             output_log_level = None
         elif config.get('list_details') or (

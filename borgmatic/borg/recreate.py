@@ -1,3 +1,4 @@
+import contextlib
 import logging
 import shlex
 
@@ -102,11 +103,12 @@ def recreate_archive(
         )
     )
 
-    borgmatic.execute.execute_command(
-        full_command=recreate_command,
-        output_log_level=logging.INFO,
-        environment=borgmatic.borg.environment.make_environment(config),
-        working_directory=borgmatic.config.paths.get_working_directory(config),
-        borg_local_path=local_path,
-        borg_exit_codes=config.get('borg_exit_codes'),
-    )
+    with contextlib.closing(patterns_file) if patterns_file else contextlib.nullcontext():
+        borgmatic.execute.execute_command(
+            full_command=recreate_command,
+            output_log_level=logging.INFO,
+            environment=borgmatic.borg.environment.make_environment(config),
+            working_directory=borgmatic.config.paths.get_working_directory(config),
+            borg_local_path=local_path,
+            borg_exit_codes=config.get('borg_exit_codes'),
+        )

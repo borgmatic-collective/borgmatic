@@ -86,7 +86,7 @@ def collect_spot_check_source_paths(
         )
     )
 
-    with contextlib.closing(patterns_file):
+    with contextlib.closing(patterns_file) if patterns_file else contextlib.nullcontext():
         path_lines = borgmatic.execute.execute_command_and_capture_output(
             create_flags + create_positional_arguments,
             capture_stderr=True,
