@@ -34,3 +34,29 @@ def test_close_file_descriptors_with_close_error_does_not_raise():
             module.File_descriptor_reference('/dev/fd/4', file_descriptor=4),
         )
     )
+
+
+def test_close_process_file_descriptors_closes_non_none_descriptors():
+    (stdout := flexmock()).should_receive('close').once()
+    (stderr := flexmock()).should_receive('close').once()
+
+    module.close_process_file_descriptors(
+        (
+            flexmock(stdout=None, stderr=stderr),
+            flexmock(stdout=stdout, stderr=None),
+            flexmock(stdout=None, stderr=None),
+        )
+    )
+
+
+def test_close_process_file_descriptors_with_close_error_does_not_raise():
+    (stdout := flexmock(name='7')).should_receive('close').and_raise(OSError).once()
+    (stderr := flexmock()).should_receive('close').once()
+
+    module.close_process_file_descriptors(
+        (
+            flexmock(stdout=None, stderr=stderr),
+            flexmock(stdout=stdout, stderr=None),
+            flexmock(stdout=None, stderr=None),
+        )
+    )

@@ -46,3 +46,19 @@ def close_file_descriptors(possible_references):
                 logger.warning(
                     f'Failed to close file descriptor {reference.file_descriptor}: {error}'
                 )
+
+
+def close_process_file_descriptors(processes):
+    '''
+    Given a sequence of processes as subprocess.Popen instances, close their stdout and stderr file
+    descriptors, if any. If closing fails, log the error rather than raising, so
+    close_process_file_descriptors() is safe to use as a cleanup function without obscuring other
+    errors.
+    '''
+    for process in processes:
+        for reader in (process.stdout, process.stderr):
+            try:
+                if reader is not None:
+                    reader.close()
+            except OSError as error:
+                logger.warning(f'Failed to close process file descriptor {reader.name}: {error}')

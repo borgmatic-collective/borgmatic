@@ -109,7 +109,8 @@ def extract_archive(
     destination path to extract to, extract the archive into the current directory.
 
     If extract to stdout is True, then start the extraction streaming to stdout, and return that
-    extract process as an instance of subprocess.Popen.
+    extract process as an instance of subprocess.Popen. The caller is responsible for draining and
+    closing that process' file descriptors (typically via log_outputs()).
     '''
     umask = config.get('umask')
     lock_wait = config.get('lock_wait')

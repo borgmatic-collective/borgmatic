@@ -210,7 +210,8 @@ def extract_dump(
     and the dump patterns to match against in the archive, extract the corresponding dump—either
     streaming via an extract process or, for directory format, written into the runtime directory.
 
-    Return the extract process (or None for directory format).
+    Return the extract process (or None for directory format). The caller is responsible for
+    draining and closing the process' file descriptors (typically via log_outputs()).
     '''
     destination_path = (
         tempfile.mkdtemp(dir=borgmatic_runtime_directory)

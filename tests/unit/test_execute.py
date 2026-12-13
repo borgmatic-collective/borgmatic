@@ -2279,6 +2279,7 @@ def test_execute_command_with_processes_with_error_closes_file_descriptors_from_
     flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors').replace_with(
         close_file_descriptors
     ).once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_process_file_descriptors').once()
 
     with pytest.raises(subprocess.CalledProcessError):
         tuple(module.execute_command_with_processes(full_command, processes))
@@ -2523,6 +2524,7 @@ def test_execute_command_with_processes_kills_processes_on_error():
     flexmock(module.borgmatic.descriptor).should_receive('close_file_descriptors')
     flexmock(module.borgmatic.logger).should_receive('Log_prefix').and_return(flexmock())
     flexmock(module).should_receive('log_outputs').never()
+    flexmock(module.borgmatic.descriptor).should_receive('close_process_file_descriptors').once()
 
     with pytest.raises(subprocess.CalledProcessError):
         tuple(module.execute_command_with_processes(full_command, processes))

@@ -151,6 +151,7 @@ def test_log_outputs_logs_each_line_separately():
         there_process,
         (),
     ).and_return((there_process.stdout,))
+    flexmock(module.borgmatic.descriptor).should_receive('close_process_file_descriptors').once()
 
     values = tuple(
         module.log_outputs(
@@ -195,6 +196,7 @@ def test_log_outputs_with_output_raw_bytes_captures_last_process_stdout_as_bytes
         there_process,
         (),
     ).and_return((there_process.stdout,))
+    flexmock(module.borgmatic.descriptor).should_receive('close_process_file_descriptors').once()
 
     values = tuple(
         module.log_outputs(
@@ -235,6 +237,7 @@ def test_log_outputs_logs_stderr_as_error():
         echo_process,
         (),
     ).and_return((echo_process.stdout, echo_process.stderr))
+    flexmock(module.borgmatic.descriptor).should_receive('close_process_file_descriptors').once()
 
     assert (
         tuple(
@@ -277,6 +280,7 @@ def test_log_outputs_skips_logs_for_process_with_none_stdout():
         there_process,
         (),
     ).and_return((there_process.stdout,))
+    flexmock(module.borgmatic.descriptor).should_receive('close_process_file_descriptors').once()
 
     values = tuple(
         module.log_outputs(
@@ -311,6 +315,7 @@ def test_log_outputs_returns_output_without_logging_for_output_log_level_none():
         there_process,
         (),
     ).and_return((there_process.stdout,))
+    flexmock(module.borgmatic.descriptor).should_receive('close_process_file_descriptors').once()
 
     values = tuple(
         module.log_outputs(
@@ -337,6 +342,7 @@ def test_log_outputs_includes_error_output_in_exception():
 
     process = subprocess.Popen(['grep'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     flexmock(module).should_receive('output_buffers_for_process').and_return((process.stdout,))
+    flexmock(module.borgmatic.descriptor).should_receive('close_process_file_descriptors').once()
 
     with pytest.raises(subprocess.CalledProcessError) as error:
         tuple(
@@ -369,6 +375,7 @@ def test_log_outputs_logs_multiline_error_output():
     )
     flexmock(module).should_receive('output_buffers_for_process').and_return((process.stdout,))
     flexmock(module.logger).should_call('handle').at_least().times(3)
+    flexmock(module.borgmatic.descriptor).should_receive('close_process_file_descriptors').once()
 
     with pytest.raises(subprocess.CalledProcessError):
         tuple(
@@ -391,6 +398,7 @@ def test_log_outputs_skips_error_output_in_exception_for_process_with_none_stdou
 
     process = subprocess.Popen(['grep'], stdout=None)
     flexmock(module).should_receive('output_buffers_for_process').and_return((process.stdout,))
+    flexmock(module.borgmatic.descriptor).should_receive('close_process_file_descriptors').once()
 
     with pytest.raises(subprocess.CalledProcessError) as error:
         tuple(
@@ -445,6 +453,7 @@ def test_log_outputs_kills_other_processes_and_raises_when_one_errors():
         (),
     ).and_return((other_process.stdout,))
     flexmock(other_process).should_call('kill').once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_process_file_descriptors').once()
 
     with pytest.raises(subprocess.CalledProcessError) as error:
         tuple(
@@ -487,6 +496,7 @@ def test_log_outputs_kills_other_processes_and_returns_when_one_exits_with_warni
         (),
     ).and_return((other_process.stdout,))
     flexmock(other_process).should_call('kill').once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_process_file_descriptors').once()
 
     assert (
         tuple(
@@ -527,6 +537,7 @@ def test_log_outputs_yields_sentinel_as_soon_as_all_stream_processes_exit():
         other_process,
         (),
     ).and_return((other_process.stdout,))
+    flexmock(module.borgmatic.descriptor).should_receive('close_process_file_descriptors').once()
 
     for value in module.log_outputs(
         main_process=other_process,
@@ -587,6 +598,7 @@ def test_log_outputs_vents_stream_processes_when_main_process_exits():
     flexmock(module.os).should_call('read').with_args(
         main_process.stdout.fileno(), int
     ).at_least().once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_process_file_descriptors').once()
 
     values = tuple(
         module.log_outputs(
@@ -646,6 +658,7 @@ def test_log_outputs_vents_stream_processes_when_main_process_closes_its_output_
     flexmock(module.os).should_call('read').with_args(
         main_process.stdout.fileno(), int
     ).at_least().once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_process_file_descriptors').once()
 
     values = tuple(
         module.log_outputs(
@@ -702,6 +715,7 @@ def test_log_outputs_does_not_double_vent_stream_process_when_it_closes_its_outp
     flexmock(module.os).should_call('read').with_args(
         main_process.stdout.fileno(), int
     ).at_least().once()
+    flexmock(module.borgmatic.descriptor).should_receive('close_process_file_descriptors').once()
 
     values = tuple(
         module.log_outputs(
@@ -745,6 +759,7 @@ def test_log_outputs_does_not_error_when_one_process_exits():
         other_process,
         (process.stdout,),
     ).and_return((other_process.stdout,))
+    flexmock(module.borgmatic.descriptor).should_receive('close_process_file_descriptors').once()
 
     values = tuple(
         module.log_outputs(
@@ -774,6 +789,7 @@ def test_log_outputs_truncates_long_error_output():
         None,
     ).and_return(module.Exit_status.ERROR)
     flexmock(module).should_receive('output_buffers_for_process').and_return((process.stdout,))
+    flexmock(module.borgmatic.descriptor).should_receive('close_process_file_descriptors').once()
 
     with pytest.raises(subprocess.CalledProcessError) as error:
         tuple(
@@ -798,6 +814,7 @@ def test_log_outputs_with_no_output_logs_nothing():
 
     process = subprocess.Popen(['true'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     flexmock(module).should_receive('output_buffers_for_process').and_return((process.stdout,))
+    flexmock(module.borgmatic.descriptor).should_receive('close_process_file_descriptors').once()
 
     assert (
         tuple(
@@ -822,6 +839,7 @@ def test_log_outputs_with_unfinished_process_waits_for_it():
     process = subprocess.Popen(['sleep', '0.001'], stdout=subprocess.PIPE)
     flexmock(process).should_call('poll').at_least().once()
     flexmock(module).should_receive('output_buffers_for_process').and_return((process.stdout,))
+    flexmock(module.borgmatic.descriptor).should_receive('close_process_file_descriptors').once()
 
     assert (
         tuple(
@@ -860,6 +878,7 @@ def test_log_outputs_includes_error_output_when_output_spans_multiple_chunks():
         stderr=subprocess.STDOUT,
     )
     flexmock(module).should_receive('output_buffers_for_process').and_return((process.stdout,))
+    flexmock(module.borgmatic.descriptor).should_receive('close_process_file_descriptors').once()
 
     with pytest.raises(subprocess.CalledProcessError) as error:
         tuple(

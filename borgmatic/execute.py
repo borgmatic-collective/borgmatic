@@ -571,96 +571,104 @@ def log_outputs(
     warning. If any stdouts are given to exclude, then for any matching processes, ignore those
     buffers. Also note that stdout for a process can be None if output is intentionally not
     captured, in which case it won't be logged.
+
+    As part of cleanup and to prevent leaks prior to returning, this function closes any open file
+    descriptors on the given processes.
     '''
-    # Map from output buffer to Process_metadata instance.
-    process_metadatas = {
-        process: Process_metadata(last_lines=[], capture=False) for process in stream_processes
-    }
-    process_metadatas[main_process] = Process_metadata(last_lines=[], capture=True)
-    all_stream_processes_exited = False
+    try:
+        # Map from output buffer to Process_metadata instance.
+        process_metadatas = {
+            process: Process_metadata(last_lines=[], capture=False) for process in stream_processes
+        }
+        process_metadatas[main_process] = Process_metadata(last_lines=[], capture=True)
+        all_stream_processes_exited = False
 
-    # Map from buffer to Buffer_reader instance.
-    buffer_readers = {
-        buffer: Buffer_reader(read_byte_chunks(buffer, process), process, raw=True)
-        if output_raw_bytes and process_metadatas[process].capture and buffer == process.stdout
-        else Buffer_reader(read_lines(buffer, process), process, raw=False)
-        for process in process_metadatas
-        if process.stdout or process.stderr
-        for buffer in output_buffers_for_process(process, exclude_stdouts)
-    }
+        # Map from buffer to Buffer_reader instance.
+        buffer_readers = {
+            buffer: Buffer_reader(read_byte_chunks(buffer, process), process, raw=True)
+            if output_raw_bytes and process_metadatas[process].capture and buffer == process.stdout
+            else Buffer_reader(read_lines(buffer, process), process, raw=False)
+            for process in process_metadatas
+            if process.stdout or process.stderr
+            for buffer in output_buffers_for_process(process, exclude_stdouts)
+        }
 
-    # For tracking buffers that we've added for venting to buffer_readers below. This prevents a
-    # buffer from getting added here, removed in log_buffer_lines(), added again here, and so on. If
-    # it's added and vented once, that's sufficient.
-    seen_buffers = set(buffer_readers)
+        # For tracking buffers that we've added for venting to buffer_readers below. This prevents a
+        # buffer from getting added here, removed in log_buffer_lines(), added again here, and so on. If
+        # it's added and vented once, that's sufficient.
+        seen_buffers = set(buffer_readers)
 
-    # Log output lines for each process until they all exit or one errors.
-    while True:
-        yield from log_buffer_lines(
-            buffer_readers,
-            process_metadatas,
-            output_log_level,
-            borg_local_path,
-            capture_stderr,
-        )
-
-        # The main process has exited, but it might be a pipe destination for other processes (pipe
-        # sources) waiting to be read from. So as a measure to prevent hangs, vent previously
-        # excluded outputs of stream processes when the main process (the pipe consumer) exits. Note
-        # that this can cause a substantial read and discard, e.g. if a "borg extract" is one of the
-        # stream processes.
-        if main_process.poll() is not None:
-            for stream_process in stream_processes:
-                if (
-                    stream_process.poll() is None
-                    and stream_process.stdout
-                    and stream_process.stdout not in seen_buffers
-                ):
-                    # Add the process's output to buffer_readers to ensure it'll get read.
-                    seen_buffers.add(stream_process.stdout)
-                    buffer_readers[stream_process.stdout] = Buffer_reader(
-                        read_lines(stream_process.stdout, stream_process), stream_process, raw=False
-                    )
-
-        if (
-            raise_for_process_errors(
+        # Log output lines for each process until they all exit or one errors.
+        while True:
+            yield from log_buffer_lines(
                 buffer_readers,
                 process_metadatas,
                 output_log_level,
                 borg_local_path,
-                borg_exit_codes,
                 capture_stderr,
             )
-            == Exit_status.WARNING
-        ):
-            break
 
-        if (
-            stream_processes
-            and not all_stream_processes_exited
-            and all(process.poll() is not None for process in stream_processes)
-        ):
-            all_stream_processes_exited = True
-            yield ALL_STREAM_PROCESSES_EXITED
+            # The main process has exited, but it might be a pipe destination for other processes (pipe
+            # sources) waiting to be read from. So as a measure to prevent hangs, vent previously
+            # excluded outputs of stream processes when the main process (the pipe consumer) exits. Note
+            # that this can cause a substantial read and discard, e.g. if a "borg extract" is one of the
+            # stream processes.
+            if main_process.poll() is not None:
+                for stream_process in stream_processes:
+                    if (
+                        stream_process.poll() is None
+                        and stream_process.stdout
+                        and stream_process.stdout not in seen_buffers
+                    ):
+                        # Add the process's output to buffer_readers to ensure it'll get read.
+                        seen_buffers.add(stream_process.stdout)
+                        buffer_readers[stream_process.stdout] = Buffer_reader(
+                            read_lines(stream_process.stdout, stream_process),
+                            stream_process,
+                            raw=False,
+                        )
 
-        if all(process.poll() is not None for process in process_metadatas):
-            break
+            if (
+                raise_for_process_errors(
+                    buffer_readers,
+                    process_metadatas,
+                    output_log_level,
+                    borg_local_path,
+                    borg_exit_codes,
+                    capture_stderr,
+                )
+                == Exit_status.WARNING
+            ):
+                break
 
-    # Now that all processes have exited, drain and consume any last output.
-    yield from log_remaining_buffer_lines(
-        buffer_readers, process_metadatas, output_log_level, borg_local_path, capture_stderr
-    )
+            if (
+                stream_processes
+                and not all_stream_processes_exited
+                and all(process.poll() is not None for process in stream_processes)
+            ):
+                all_stream_processes_exited = True
+                yield ALL_STREAM_PROCESSES_EXITED
 
-    # Raise for any process errors again to handle the edge case where a process has exited after
-    # our last check.
-    raise_for_process_errors(
-        buffer_readers,
-        process_metadatas,
-        output_log_level,
-        borg_local_path,
-        borg_exit_codes,
-        capture_stderr,
-    )
+            if all(process.poll() is not None for process in process_metadatas):
+                break
+
+        # Now that all processes have exited, drain and consume any last output.
+        yield from log_remaining_buffer_lines(
+            buffer_readers, process_metadatas, output_log_level, borg_local_path, capture_stderr
+        )
+
+        # Raise for any process errors again to handle the edge case where a process has exited after
+        # our last check.
+        raise_for_process_errors(
+            buffer_readers,
+            process_metadatas,
+            output_log_level,
+            borg_local_path,
+            borg_exit_codes,
+            capture_stderr,
+        )
+    finally:
+        borgmatic.descriptor.close_process_file_descriptors((main_process, *stream_processes))
 
 
 SECRET_COMMAND_FLAG_NAMES = {'--password'}
@@ -745,7 +753,8 @@ def execute_command(
     codes are given as a sequence of exit code configuration dicts, then use that configuration to
     decide what's an error and what's a warning. If run to completion is False, then return the
     process for the command without executing it to completion. Note that in this case, the caller
-    is responsible for draining both stdout and stderr from the returned process.
+    is responsible for draining and closing both stdout and stderr from the returned process
+    (typically via log_outputs()).
 
     Raise subprocesses.CalledProcessError if an error occurs while running the command.
     '''
@@ -945,6 +954,8 @@ def execute_command_with_processes(
                     child.kill()
 
                 process.kill()
+
+        borgmatic.descriptor.close_process_file_descriptors(processes)
 
         raise
 
