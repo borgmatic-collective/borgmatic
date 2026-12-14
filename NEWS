@@ -4,6 +4,8 @@
  * #1409, #1410: Fix file descriptor leaks that cause "Too many open files" or "filedescriptor out
    of range" errors in setups with many configuration files, repositories, databases, and/or
    tarballs.
+ * #1411: For the "recreate" action, log a warning when using "--match-archives"/"match_archives" on
+   Borg 1.x, as it doesn't support that flag. (Borg 2.x does.)
 
 2.2.2
  * #1180: Fix the systemd credentials hook to properly support multiple credentials even when run

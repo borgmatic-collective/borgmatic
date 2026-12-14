@@ -38,6 +38,13 @@ def recreate_archive(
     # Available recompress MODES: "if-different", "always", "never" (default)
     recompress = config.get('recompress')
 
+    if config.get('match_archives') and not borgmatic.borg.feature.available(
+        borgmatic.borg.feature.Feature.MATCH_ARCHIVES, local_borg_version
+    ):
+        logger.warning(
+            'Ignoring --match-archives/match_archives, as Borg 1.x does not support it on recreate'
+        )
+
     # Write patterns to a temporary file and use that file with --patterns-from.
     patterns_file = write_patterns_file(
         patterns,
