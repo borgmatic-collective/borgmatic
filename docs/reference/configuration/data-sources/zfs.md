@@ -26,7 +26,10 @@ You have a couple of options for borgmatic to find and backup your ZFS datasets:
  * Or set the borgmatic-specific user property
    `org.torsion.borgmatic:backup=auto` onto your dataset, e.g. by running `zfs
    set org.torsion.borgmatic:backup=auto datasetname`. Then borgmatic can find
-   and backup these datasets.
+   and backup these datasets. Note however that a `recreate` action omits these
+   datasets from any recreated archives, because `backup=auto` datasets aren't
+   specified in configuration. Use `source_directories` or patterns instead if
+   you want the dataset's backup preserved by a `recreate`.
 
 If you have multiple borgmatic configuration files with ZFS enabled, and you'd
 like particular datasets to be backed up only for particular configuration
