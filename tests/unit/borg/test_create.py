@@ -60,8 +60,8 @@ def test_any_parent_directories_treats_unrelated_paths_as_non_match():
 
 
 def test_validate_planned_backup_paths_parses_borg_dry_run_file_list():
-    flexmock(module.flags).should_receive('omit_flag').replace_with(
-        lambda arguments, flag: arguments,
+    flexmock(module.flags).should_receive('omit_flags').replace_with(
+        lambda arguments, flags: arguments,
     )
     flexmock(module.flags).should_receive('omit_flag_and_value').replace_with(
         lambda arguments, flag: arguments,
@@ -100,8 +100,8 @@ def test_validate_planned_backup_paths_parses_borg_dry_run_file_list():
 
 
 def test_validate_planned_backup_paths_skips_borgmatic_runtime_directory():
-    flexmock(module.flags).should_receive('omit_flag').replace_with(
-        lambda arguments, flag: arguments,
+    flexmock(module.flags).should_receive('omit_flags').replace_with(
+        lambda arguments, flags: arguments,
     )
     flexmock(module.flags).should_receive('omit_flag_and_value').replace_with(
         lambda arguments, flag: arguments,
@@ -141,8 +141,8 @@ def test_validate_planned_backup_paths_skips_borgmatic_runtime_directory():
 
 
 def test_validate_planned_backup_paths_with_borgmatic_runtime_directory_missing_from_paths_output_warns():
-    flexmock(module.flags).should_receive('omit_flag').replace_with(
-        lambda arguments, flag: arguments,
+    flexmock(module.flags).should_receive('omit_flags').replace_with(
+        lambda arguments, flags: arguments,
     )
     flexmock(module.flags).should_receive('omit_flag_and_value').replace_with(
         lambda arguments, flag: arguments,
@@ -183,8 +183,8 @@ def test_validate_planned_backup_paths_with_borgmatic_runtime_directory_missing_
 
 
 def test_validate_planned_backup_paths_with_borgmatic_runtime_directory_partially_excluded_from_paths_output_does_not_warn():
-    flexmock(module.flags).should_receive('omit_flag').replace_with(
-        lambda arguments, flag: arguments,
+    flexmock(module.flags).should_receive('omit_flags').replace_with(
+        lambda arguments, flags: arguments,
     )
     flexmock(module.flags).should_receive('omit_flag_and_value').replace_with(
         lambda arguments, flag: arguments,
@@ -231,8 +231,8 @@ def test_validate_planned_backup_paths_with_borgmatic_runtime_directory_partiall
 
 
 def test_validate_planned_backup_paths_with_borgmatic_runtime_directory_with_corresponding_include_and_missing_from_paths_output_does_not_warn():
-    flexmock(module.flags).should_receive('omit_flag').replace_with(
-        lambda arguments, flag: arguments,
+    flexmock(module.flags).should_receive('omit_flags').replace_with(
+        lambda arguments, flags: arguments,
     )
     flexmock(module.flags).should_receive('omit_flag_and_value').replace_with(
         lambda arguments, flag: arguments,
@@ -276,8 +276,8 @@ def test_validate_planned_backup_paths_with_borgmatic_runtime_directory_with_cor
 
 
 def test_validate_planned_backup_paths_with_borgmatic_runtime_directory_missing_from_patterns_does_not_raise():
-    flexmock(module.flags).should_receive('omit_flag').replace_with(
-        lambda arguments, flag: arguments,
+    flexmock(module.flags).should_receive('omit_flags').replace_with(
+        lambda arguments, flags: arguments,
     )
     flexmock(module.flags).should_receive('omit_flag_and_value').replace_with(
         lambda arguments, flag: arguments,
@@ -313,8 +313,8 @@ def test_validate_planned_backup_paths_with_borgmatic_runtime_directory_missing_
 
 
 def test_validate_planned_backup_paths_with_dry_run_and_borgmatic_runtime_directory_missing_from_paths_output_does_not_raise():
-    flexmock(module.flags).should_receive('omit_flag').replace_with(
-        lambda arguments, flag: arguments,
+    flexmock(module.flags).should_receive('omit_flags').replace_with(
+        lambda arguments, flags: arguments,
     )
     flexmock(module.flags).should_receive('omit_flag_and_value').replace_with(
         lambda arguments, flag: arguments,
@@ -2066,8 +2066,8 @@ def test_create_archive_calls_borg_with_working_directory():
 
 
 def test_validate_planned_backup_paths_returns_special_files():
-    flexmock(module.flags).should_receive('omit_flag').replace_with(
-        lambda arguments, flag: arguments,
+    flexmock(module.flags).should_receive('omit_flags').replace_with(
+        lambda arguments, flags: arguments,
     )
     flexmock(module.flags).should_receive('omit_flag_and_value').replace_with(
         lambda arguments, flag: arguments,
@@ -2113,8 +2113,8 @@ def test_validate_planned_backup_paths_returns_special_files():
 
 
 def test_validate_planned_backup_paths_without_find_special_files_ignores_special_files():
-    flexmock(module.flags).should_receive('omit_flag').replace_with(
-        lambda arguments, flag: arguments,
+    flexmock(module.flags).should_receive('omit_flags').replace_with(
+        lambda arguments, flags: arguments,
     )
     flexmock(module.flags).should_receive('omit_flag_and_value').replace_with(
         lambda arguments, flag: arguments,

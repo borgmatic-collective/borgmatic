@@ -358,16 +358,18 @@ def test_warn_for_aggressive_archive_flags_with_match_archives_and_one_archive_d
     )
 
 
-def test_omit_flag_removes_flag_from_arguments():
-    assert module.omit_flag(('borg', 'create', '--flag', '--other'), '--flag') == (
+def test_omit_flags_removes_flags_from_arguments():
+    assert module.omit_flags(
+        ('borg', 'create', '--flag', '--other', '--another'), {'--flag', '--another'}
+    ) == (
         'borg',
         'create',
         '--other',
     )
 
 
-def test_omit_flag_without_flag_present_passes_through_arguments():
-    assert module.omit_flag(('borg', 'create', '--other'), '--flag') == (
+def test_omit_flags_without_flags_present_passes_through_arguments():
+    assert module.omit_flags(('borg', 'create', '--other'), {'--flag'}) == (
         'borg',
         'create',
         '--other',

@@ -152,18 +152,12 @@ def warn_for_aggressive_archive_flags(command, output_lines):
         )
 
 
-def omit_flag(arguments, flag):
+def omit_flags(arguments, flags):
     '''
-    Given a sequence of Borg command-line arguments, return them with the given (valueless) flag
-    omitted. For instance, if the flag is "--flag" and arguments is:
-
-        ('borg', 'create', '--flag', '--other-flag')
-
-    ... then return:
-
-        ('borg', 'create', '--other-flag')
+    Given a sequence of Borg command-line arguments and a set of (valueless) flags, return the
+    arguments with any instances of those flags omitted.
     '''
-    return tuple(argument for argument in arguments if argument != flag)
+    return tuple(argument for argument in arguments if argument not in flags)
 
 
 def omit_flag_and_value(arguments, flag):
