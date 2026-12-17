@@ -139,7 +139,7 @@ issues.
 
 ### Social
 
-Follow <a rel="me" href="https://floss.social/@borgmatic">borgmatic on
+Follow <a rel="me" href="https://social.torsion.org/@borgmatic">borgmatic on
 Mastodon</a>.
 
 
