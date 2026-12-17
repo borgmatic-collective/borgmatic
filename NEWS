@@ -8,8 +8,6 @@
    Borg 1.x, as it doesn't support that flag. (Borg 2.x does.)
  * #1412: For the "create" action, prevent a misleading Borg warning when the "extra_borg_options"
    option contains "--stats" or "--quick-stats".
- * Move Mastodon social hosting from FLOSS.social to torsion.org:
-   https://social.torsion.org/@borgmatic
 
 2.2.2
  * #1180: Fix the systemd credentials hook to properly support multiple credentials even when run
