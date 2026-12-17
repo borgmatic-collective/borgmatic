@@ -5,6 +5,8 @@ import json
 import logging
 import os
 
+import packaging.version
+
 import borgmatic.borg.extract
 import borgmatic.borg.info
 import borgmatic.borg.repo_list
@@ -33,6 +35,11 @@ def make_bootstrap_config(bootstrap_arguments):
     }
 
 
+BORGMATIC_VERSION_INTRODUCING_CONFIG_PATHS_IN_BOOTSTRAP_DIRECTORY = packaging.version.parse(
+    '2.2.3.dev0'
+)
+
+
 def load_config_paths_from_archive(
     repository_path,
     archive_name,
@@ -43,9 +50,15 @@ def load_config_paths_from_archive(
 ):
     '''
     Given a repository path, an archive name, a configuration dict, the local Borg version, the
-    global arguments as an argparse.Namespace, and the borgmatic runtime directory, return the
-    config paths from the manifest.json file in the borgmatic source directory or runtime directory
-    within the repository archive.
+    global arguments as an argparse.Namespace, and the borgmatic runtime directory, produce a tuple
+    of the config paths from the manifest.json file in the borgmatic source directory or runtime
+    directory within the repository archive. Return a tuple of: (those config paths, the count of
+    path components to strip from each config path after extraction).
+
+    If the borgmatic version used to created the manifest is new enough, then also rewrite the
+    configuration paths to the locations where newer versions of borgmatic put them in the archive.
+    This rewriting is why the strip path components is necessary; without it, extracted paths would
+    all be prefixed with, for instance, `borgmatic/bootstrap/`.
 
     Raise ValueError if the manifest JSON is missing, can't be decoded, or doesn't contain the
     expected configuration path data.
@@ -107,11 +120,38 @@ def load_config_paths_from_archive(
         )
 
     try:
-        return manifest_data['config_paths']
+        manifest_version = packaging.version.parse(manifest_data['borgmatic_version'])
+    except (KeyError, packaging.version.InvalidVersion):
+        raise ValueError(
+            'Cannot read configuration paths from archive due to invalid bootstrap manifest',
+        )
+
+    try:
+        config_paths = tuple(manifest_data['config_paths'])
     except KeyError:
         raise ValueError(
             'Cannot read configuration paths from archive due to invalid bootstrap manifest',
         )
+
+    logger.info(f"Bootstrapping configuration paths: {', '.join(config_paths)}")
+
+    # If the borgmatic version used to create this manifest was from before the configuration path
+    # layout change, then return the config paths as-is.
+    if manifest_version < BORGMATIC_VERSION_INTRODUCING_CONFIG_PATHS_IN_BOOTSTRAP_DIRECTORY:
+        return (config_paths, 0)
+
+    # Otherwise, rewrite the configuration paths to be rooted in the bootstrap directory, which is
+    # where newer versions of borgmatic put them in the archive.
+    bootstrap_directory = os.path.join(base_directory, 'bootstrap')
+    strip_components_count = len(bootstrap_directory.split(os.path.sep))
+
+    return (
+        tuple(
+            os.path.join(bootstrap_directory, config_path.lstrip(os.path.sep))
+            for config_path in config_paths
+        ),
+        strip_components_count,
+    )
 
 
 def run_bootstrap(bootstrap_arguments, global_arguments, local_borg_version):
@@ -172,7 +212,7 @@ def run_bootstrap(bootstrap_arguments, global_arguments, local_borg_version):
     )
 
     with borgmatic.config.paths.Runtime_directory(config) as borgmatic_runtime_directory:
-        manifest_config_paths = load_config_paths_from_archive(
+        (manifest_config_paths, strip_components_count) = load_config_paths_from_archive(
             bootstrap_arguments.repository,
             archive_name,
             config,
@@ -180,8 +220,6 @@ def run_bootstrap(bootstrap_arguments, global_arguments, local_borg_version):
             global_arguments,
             borgmatic_runtime_directory,
         )
-
-    logger.info(f"Bootstrapping configuration paths: {', '.join(manifest_config_paths)}")
 
     borgmatic.borg.extract.extract_archive(
         global_arguments.dry_run,
@@ -195,5 +233,6 @@ def run_bootstrap(bootstrap_arguments, global_arguments, local_borg_version):
         remote_path=bootstrap_arguments.remote_path,
         extract_to_stdout=False,
         destination_path=bootstrap_arguments.destination,
-        strip_components=bootstrap_arguments.strip_components,
+        strip_components='all' if bootstrap_arguments.strip_components == 'all'
+        else strip_components_count + (bootstrap_arguments.strip_components or 0),
     )

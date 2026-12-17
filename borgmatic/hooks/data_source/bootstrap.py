@@ -5,6 +5,7 @@ import itertools
 import json
 import logging
 import os
+import shutil
 
 import borgmatic.borg.pattern
 import borgmatic.config.paths
@@ -46,6 +47,49 @@ def resolve_config_path_symlinks(path):
     raise ValueError(f'Too many symlinks to follow for configuration path: {original_path}')
 
 
+MANIFEST_FILENAME = 'manifest.json'
+
+
+def copy_configuration_files(config_paths, bootstrap_path):
+    '''
+    Copy the given configuration file paths into the given bootstrap path, preserving symlinks and
+    duplicating the original filesystem hierarchy.
+
+    For instance, if one of the configuration paths is /etc/borgmatic/config.yaml and the bootstrap
+    path is /run/borgmatic/bootstrap, then copy the configuration file to:
+    /run/borgmatic/bootstrap/etc/borgmatic/config.yaml.
+    '''
+    for raw_config_path in config_paths:
+        config_path = os.path.normpath(raw_config_path)
+
+        config_path_components = config_path.split(os.path.sep)
+
+        if config_path_components[-1] == MANIFEST_FILENAME:
+            raise ValueError(f'Invalid configuration filename: {raw_config_path}')
+
+        # For each path component before the final configuration filename, make a corresponding
+        # directory in the bootstrap directory.
+        for position in range(len(config_path_components) - 1):
+            config_path_fragment = os.path.sep.join(config_path_components[: position + 1])
+
+            if not config_path_fragment:
+                continue
+
+            destination_fragment = os.path.join(
+                bootstrap_path, config_path_fragment.lstrip(os.path.sep)
+            )
+
+            os.makedirs(destination_fragment, exist_ok=True)
+            shutil.copystat(config_path_fragment, destination_fragment)
+
+        # Copy the final configuration file.
+        shutil.copy2(
+            config_path,
+            os.path.join(bootstrap_path, config_path.lstrip(os.path.sep)),
+            follow_symlinks=False,
+        )
+
+
 def dump_data_sources(
     hook_config,
     config,
@@ -72,7 +116,7 @@ def dump_data_sources(
     borgmatic_manifest_path = os.path.join(
         borgmatic_runtime_directory,
         'bootstrap',
-        'manifest.json',
+        MANIFEST_FILENAME,
     )
 
     resolved_config_paths = tuple(
@@ -93,22 +137,16 @@ def dump_data_sources(
             manifest_file,
         )
 
+    bootstrap_path = os.path.join(borgmatic_runtime_directory, 'bootstrap')
+    copy_configuration_files(config_paths, bootstrap_path)
+
     borgmatic.hooks.data_source.config.inject_pattern(
         patterns,
         borgmatic.borg.pattern.Pattern(
-            os.path.join(borgmatic_runtime_directory, 'bootstrap'),
+            bootstrap_path,
             source=borgmatic.borg.pattern.Pattern_source.HOOK,
         ),
     )
-
-    for config_path in resolved_config_paths:
-        borgmatic.hooks.data_source.config.inject_pattern(
-            patterns,
-            borgmatic.borg.pattern.Pattern(
-                config_path,
-                source=borgmatic.borg.pattern.Pattern_source.HOOK,
-            ),
-        )
 
     return []
 
@@ -121,28 +159,24 @@ def remove_data_source_dumps(hook_config, config, borgmatic_runtime_directory, p
     '''
     dry_run_label = ' (dry run; not actually removing anything)' if dry_run else ''
 
-    manifest_glob = os.path.join(
+    bootstrap_glob = os.path.join(
         borgmatic.config.paths.replace_temporary_subdirectory_with_glob(
             os.path.normpath(borgmatic_runtime_directory),
         ),
         'bootstrap',
     )
     logger.debug(
-        f'Looking for bootstrap manifest files to remove in {manifest_glob}{dry_run_label}',
+        f'Looking for bootstrap files to remove in {bootstrap_glob}{dry_run_label}',
     )
 
-    for manifest_directory in glob.glob(manifest_glob):
-        manifest_file_path = os.path.join(manifest_directory, 'manifest.json')
-        logger.debug(f'Removing bootstrap manifest at {manifest_file_path}{dry_run_label}')
+    for bootstrap_directory in glob.glob(bootstrap_glob):
+        logger.debug(f'Removing bootstrap files in {bootstrap_directory}{dry_run_label}')
 
         if dry_run:
             continue
 
         with contextlib.suppress(FileNotFoundError):
-            os.remove(manifest_file_path)
-
-        with contextlib.suppress(FileNotFoundError):
-            os.rmdir(manifest_directory)
+            shutil.rmtree(bootstrap_directory)
 
 
 def make_data_source_dump_patterns(

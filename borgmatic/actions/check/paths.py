@@ -17,7 +17,7 @@ def collect_and_process_patterns(
     configuration paths.
     '''
     working_directory = borgmatic.config.paths.get_working_directory(config)
-    bootstrap_config_paths = borgmatic.actions.config.bootstrap.load_config_paths_from_archive(
+    bootstrap_config_paths, _ = borgmatic.actions.config.bootstrap.load_config_paths_from_archive(
         repository['path'],
         archive,
         config,
@@ -26,6 +26,7 @@ def collect_and_process_patterns(
         borgmatic_runtime_directory,
     )
 
+    # FIXME: Is it a problem that the config paths in the source and in the archive won't match up?
     return borgmatic.actions.pattern.process_patterns(
         borgmatic.actions.pattern.collect_patterns(config, working_directory)
         + tuple(
