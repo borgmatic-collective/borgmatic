@@ -1,4 +1,4 @@
-2.2.3.dev0
+2.2.3
  * #1378: Fix a bug in the "recreate" action in which recreated archives omitted borgmatic
    configuration files that were originally stored in support of the "bootstrap" action. As part of
    this fix, borgmatic now stores these configuration files with a different path layout. Older
