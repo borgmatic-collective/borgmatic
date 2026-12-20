@@ -63,6 +63,108 @@ def test_resolve_config_path_symlinks_with_too_many_symlinks_raises():
         assert tuple(module.resolve_config_path_symlinks('test.yaml'))
 
 
+def test_copy_ownership_does_not_raise():
+    flexmock(module.os).should_receive('stat').and_return(flexmock(st_uid=5, st_gid=6))
+    flexmock(module.os).should_receive('chown')
+
+    module.copy_ownership('/foo', '/bar')
+
+
+def test_copy_ownership_with_stat_error_does_not_raise():
+    flexmock(module.os).should_receive('stat').and_raise(OSError)
+    flexmock(module.os).should_receive('chown').never()
+
+    module.copy_ownership('/foo', '/bar')
+
+
+def test_copy_ownership_with_chown_error_does_not_raise():
+    flexmock(module.os).should_receive('stat').and_return(flexmock(st_uid=5, st_gid=6))
+    flexmock(module.os).should_receive('chown').and_raise(OSError)
+
+    module.copy_ownership('/foo', '/bar')
+
+
+def test_copy_configuration_files_copies_each_configuration_file_and_parent_directory():
+    flexmock(module.os).should_receive('makedirs').with_args(
+        '/run/borgmatic/bootstrap',
+        exist_ok=True,
+    ).never()
+    flexmock(module.shutil).should_receive('copystat').with_args(
+        '/',
+        '/run/borgmatic/bootstrap',
+    ).never()
+    flexmock(module).should_receive('copy_ownership').with_args(
+        '/', '/run/borgmatic/bootstrap'
+    ).never()
+    flexmock(module.os).should_receive('makedirs').with_args(
+        '/run/borgmatic/bootstrap/etc',
+        exist_ok=True,
+    ).twice()
+    flexmock(module.shutil).should_receive('copystat').with_args(
+        '/etc',
+        '/run/borgmatic/bootstrap/etc',
+    ).twice()
+    flexmock(module).should_receive('copy_ownership').with_args(
+        '/etc', '/run/borgmatic/bootstrap/etc'
+    ).twice()
+    flexmock(module.os).should_receive('makedirs').with_args(
+        '/run/borgmatic/bootstrap/etc/borgmatic',
+        exist_ok=True,
+    ).once()
+    flexmock(module.shutil).should_receive('copystat').with_args(
+        '/etc/borgmatic',
+        '/run/borgmatic/bootstrap/etc/borgmatic',
+    ).once()
+    flexmock(module).should_receive('copy_ownership').with_args(
+        '/etc/borgmatic', '/run/borgmatic/bootstrap/etc/borgmatic'
+    ).once()
+    flexmock(module.os).should_receive('makedirs').with_args(
+        '/run/borgmatic/bootstrap/etc/borgmatic.d',
+        exist_ok=True,
+    ).once()
+    flexmock(module.shutil).should_receive('copystat').with_args(
+        '/etc/borgmatic.d',
+        '/run/borgmatic/bootstrap/etc/borgmatic.d',
+    ).once()
+    flexmock(module).should_receive('copy_ownership').with_args(
+        '/etc/borgmatic.d', '/run/borgmatic/bootstrap/etc/borgmatic.d'
+    ).once()
+    flexmock(module.shutil).should_receive('copy2').with_args(
+        '/etc/borgmatic/config.yaml',
+        '/run/borgmatic/bootstrap/etc/borgmatic/config.yaml',
+        follow_symlinks=False,
+    ).once()
+    flexmock(module).should_receive('copy_ownership').with_args(
+        '/etc/borgmatic/config.yaml', '/run/borgmatic/bootstrap/etc/borgmatic/config.yaml'
+    ).once()
+    flexmock(module.shutil).should_receive('copy2').with_args(
+        '/etc/borgmatic.d/other.yaml',
+        '/run/borgmatic/bootstrap/etc/borgmatic.d/other.yaml',
+        follow_symlinks=False,
+    ).once()
+    flexmock(module).should_receive('copy_ownership').with_args(
+        '/etc/borgmatic.d/other.yaml', '/run/borgmatic/bootstrap/etc/borgmatic.d/other.yaml'
+    ).once()
+
+    module.copy_configuration_files(
+        ('/etc/borgmatic/config.yaml', '/etc/borgmatic.d/other.yaml'),
+        '/run/borgmatic/bootstrap',
+    )
+
+
+def test_copy_configuration_files_with_config_filename_colliding_with_manifest_raises():
+    flexmock(module.os).should_receive('makedirs').never()
+    flexmock(module.shutil).should_receive('copystat').never()
+    flexmock(module).should_receive('copy_ownership').never()
+    flexmock(module.shutil).should_receive('copy2').never()
+
+    with pytest.raises(ValueError):
+        module.copy_configuration_files(
+            ('/etc/borgmatic/manifest.json',),
+            '/run/borgmatic/bootstrap',
+        )
+
+
 def test_dump_data_sources_creates_manifest_file():
     flexmock(module).should_receive('resolve_config_path_symlinks').and_yield(
         'test.yaml', 'linkdest.yaml'
@@ -82,22 +184,13 @@ def test_dump_data_sources_creates_manifest_file():
         {'borgmatic_version': '1.0.0', 'config_paths': ('test.yaml', 'linkdest.yaml')},
         manifest_file,
     ).once()
+    flexmock(module).should_receive('copy_configuration_files').with_args(
+        ('test.yaml', 'linkdest.yaml'), '/run/borgmatic/bootstrap'
+    )
     flexmock(module.borgmatic.hooks.data_source.config).should_receive('inject_pattern').with_args(
         object,
         module.borgmatic.borg.pattern.Pattern(
             '/run/borgmatic/bootstrap', source=module.borgmatic.borg.pattern.Pattern_source.HOOK
-        ),
-    ).once()
-    flexmock(module.borgmatic.hooks.data_source.config).should_receive('inject_pattern').with_args(
-        object,
-        module.borgmatic.borg.pattern.Pattern(
-            'test.yaml', source=module.borgmatic.borg.pattern.Pattern_source.HOOK
-        ),
-    ).once()
-    flexmock(module.borgmatic.hooks.data_source.config).should_receive('inject_pattern').with_args(
-        object,
-        module.borgmatic.borg.pattern.Pattern(
-            'linkdest.yaml', source=module.borgmatic.borg.pattern.Pattern_source.HOOK
         ),
     ).once()
 
@@ -115,6 +208,7 @@ def test_dump_data_sources_with_store_config_files_false_does_not_create_manifes
     flexmock(module).should_receive('resolve_config_path_symlinks').and_yield('test.yaml')
     flexmock(module.os).should_receive('makedirs').never()
     flexmock(module.json).should_receive('dump').never()
+    flexmock(module).should_receive('copy_configuration_files').never()
     flexmock(module.borgmatic.hooks.data_source.config).should_receive('inject_pattern').never()
     hook_config = {'store_config_files': False}
 
@@ -132,6 +226,7 @@ def test_dump_data_sources_with_dry_run_does_not_create_manifest_file():
     flexmock(module).should_receive('resolve_config_path_symlinks').and_yield('test.yaml')
     flexmock(module.os).should_receive('makedirs').never()
     flexmock(module.json).should_receive('dump').never()
+    flexmock(module).should_receive('copy_configuration_files').never()
     flexmock(module.borgmatic.hooks.data_source.config).should_receive('inject_pattern').never()
     module.dump_data_sources(
         hook_config=None,
@@ -148,10 +243,7 @@ def test_remove_data_source_dumps_deletes_manifest_and_parent_directory():
         'replace_temporary_subdirectory_with_glob',
     ).and_return('/run/borgmatic')
     flexmock(module.glob).should_receive('glob').replace_with(lambda path: [path])
-    flexmock(module.os).should_receive('remove').with_args(
-        '/run/borgmatic/bootstrap/manifest.json',
-    ).once()
-    flexmock(module.os).should_receive('rmdir').with_args('/run/borgmatic/bootstrap').once()
+    flexmock(module.shutil).should_receive('rmtree').with_args('/run/borgmatic/bootstrap').once()
 
     module.remove_data_source_dumps(
         hook_config=None,
@@ -167,8 +259,7 @@ def test_remove_data_source_dumps_with_dry_run_bails():
         'replace_temporary_subdirectory_with_glob',
     ).and_return('/run/borgmatic')
     flexmock(module.glob).should_receive('glob').replace_with(lambda path: [path])
-    flexmock(module.os).should_receive('remove').never()
-    flexmock(module.os).should_receive('rmdir').never()
+    flexmock(module.shutil).should_receive('rmtree').never()
 
     module.remove_data_source_dumps(
         hook_config=None,
@@ -179,34 +270,14 @@ def test_remove_data_source_dumps_with_dry_run_bails():
     )
 
 
-def test_remove_data_source_dumps_swallows_manifest_file_not_found_error():
+def test_remove_data_source_dumps_swallows_bootstrap_directory_not_found_error():
     flexmock(module.borgmatic.config.paths).should_receive(
         'replace_temporary_subdirectory_with_glob',
     ).and_return('/run/borgmatic')
     flexmock(module.glob).should_receive('glob').replace_with(lambda path: [path])
-    flexmock(module.os).should_receive('remove').with_args(
-        '/run/borgmatic/bootstrap/manifest.json',
-    ).and_raise(FileNotFoundError).once()
-    flexmock(module.os).should_receive('rmdir').with_args('/run/borgmatic/bootstrap').once()
-
-    module.remove_data_source_dumps(
-        hook_config=None,
-        config={},
-        borgmatic_runtime_directory='/run/borgmatic',
-        patterns=flexmock(),
-        dry_run=False,
-    )
-
-
-def test_remove_data_source_dumps_swallows_manifest_parent_directory_not_found_error():
-    flexmock(module.borgmatic.config.paths).should_receive(
-        'replace_temporary_subdirectory_with_glob',
-    ).and_return('/run/borgmatic')
-    flexmock(module.glob).should_receive('glob').replace_with(lambda path: [path])
-    flexmock(module.os).should_receive('remove').with_args(
-        '/run/borgmatic/bootstrap/manifest.json',
-    ).once()
-    flexmock(module.os).should_receive('rmdir').with_args('/run/borgmatic/bootstrap').and_raise(
+    flexmock(module.shutil).should_receive('rmtree').with_args(
+        '/run/borgmatic/bootstrap'
+    ).and_raise(
         FileNotFoundError,
     ).once()
 

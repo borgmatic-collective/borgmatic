@@ -1,4 +1,9 @@
 2.2.3.dev0
+ * #1378: Fix a bug in the "recreate" action in which recreated archives omitted borgmatic
+   configuration files that were originally stored in support of the "bootstrap" action. As part of
+   this fix, borgmatic now stores these configuration files with a different path layout. Older
+   versions of borgmatic can't bootstrap from them, but this new borgmatic release can bootstrap old
+   or new layouts just fine.
  * #1405: Fix a regression in the Btrfs hook in which backups of source directories on root
    subvolumes resulted in "do not exist" errors.
  * #1409, #1410: Fix file descriptor leaks that cause "Too many open files" or "filedescriptor out

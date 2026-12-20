@@ -4,13 +4,37 @@ from flexmock import flexmock
 from borgmatic.actions.check import paths as module
 
 
-def test_collect_and_process_patterns_collects_archive_and_bootstrap_patterns():
+def test_collect_and_process_patterns_with_strip_components_count_collects_archive_patterns_without_bootstrap_patterns():
     flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
         flexmock()
     )
     flexmock(module.borgmatic.actions.config.bootstrap).should_receive(
         'load_config_paths_from_archive'
-    ).and_return(['test.yaml', 'other.yaml'])
+    ).and_return((['test.yaml', 'other.yaml'], 2))
+    flexmock(module.borgmatic.actions.pattern).should_receive('collect_patterns').and_return(
+        (module.borgmatic.borg.pattern.Pattern('/foo'),)
+    )
+    flexmock(module.borgmatic.actions.pattern).should_receive('process_patterns').replace_with(
+        lambda patterns, *other: patterns
+    )
+
+    assert module.collect_and_process_patterns(
+        repository={'path': 'test.borg'},
+        archive=flexmock(),
+        config=flexmock(),
+        local_borg_version=flexmock(),
+        global_arguments=flexmock(),
+        borgmatic_runtime_directory=flexmock(),
+    ) == (module.borgmatic.borg.pattern.Pattern('/foo'),)
+
+
+def test_collect_and_process_patterns_with_zero_strip_components_collects_archive_and_bootstrap_patterns():
+    flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
+        flexmock()
+    )
+    flexmock(module.borgmatic.actions.config.bootstrap).should_receive(
+        'load_config_paths_from_archive'
+    ).and_return((['test.yaml', 'other.yaml'], 0))
     flexmock(module.borgmatic.actions.pattern).should_receive('collect_patterns').and_return(
         (module.borgmatic.borg.pattern.Pattern('/foo'),)
     )

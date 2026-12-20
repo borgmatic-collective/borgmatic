@@ -1365,7 +1365,7 @@ def make_parsers(schema, unparsed_arguments):  # noqa: PLR0915
         '--strip-components',
         type=lambda number: number if number == 'all' else int(number),
         metavar='NUMBER',
-        help='Number of leading path components to remove from each extracted path or "all" to strip all leading path components. Skip paths with fewer elements',
+        help='Number of leading path components after the "bootstrap" component to remove from each extracted path or "all" to strip all leading path components. Skip paths with fewer elements',
     )
     config_bootstrap_group.add_argument(
         '--progress',

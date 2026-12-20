@@ -17,24 +17,38 @@ def collect_and_process_patterns(
     configuration paths.
     '''
     working_directory = borgmatic.config.paths.get_working_directory(config)
-    bootstrap_config_paths = borgmatic.actions.config.bootstrap.load_config_paths_from_archive(
-        repository['path'],
-        archive,
-        config,
-        local_borg_version,
-        global_arguments,
-        borgmatic_runtime_directory,
+    bootstrap_config_paths, strip_components_count = (
+        borgmatic.actions.config.bootstrap.load_config_paths_from_archive(
+            repository['path'],
+            archive,
+            config,
+            local_borg_version,
+            global_arguments,
+            borgmatic_runtime_directory,
+        )
     )
 
-    return borgmatic.actions.pattern.process_patterns(
-        borgmatic.actions.pattern.collect_patterns(config, working_directory)
-        + tuple(
+    # Only include config path patterns if the strip components count indicates that there's no
+    # bootstrap directory. When there is a bootstrap directory (e.g. when the path is
+    # `borgmatic/bootstrap/etc/borgmatic/config.yaml`), such patterns get omitted from the archive
+    # paths (because they start with `borgmatic/`) and therefore we omit them here as well to avoid
+    # path count mismatches.
+    config_path_patterns = (
+        tuple(
             borgmatic.borg.pattern.Pattern(
                 config_path,
                 source=borgmatic.borg.pattern.Pattern_source.INTERNAL,
             )
             for config_path in bootstrap_config_paths
-        ),
+        )
+        if strip_components_count
+        == borgmatic.actions.config.bootstrap.CONFIG_PATH_STRIP_COMPONENTS_COUNT_WITHOUT_BOOTSTRAP_DIRECTORY
+        else ()
+    )
+
+    return borgmatic.actions.pattern.process_patterns(
+        borgmatic.actions.pattern.collect_patterns(config, working_directory)
+        + config_path_patterns,
         config,
         working_directory,
     )
