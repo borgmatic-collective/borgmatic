@@ -93,6 +93,7 @@ def test_copy_configuration_files_copies_each_configuration_file_and_parent_dire
         '/',
         '/run/borgmatic/bootstrap',
     ).never()
+    flexmock(module.shutil).should_receive('copymode').never()
     flexmock(module).should_receive('copy_ownership').with_args(
         '/', '/run/borgmatic/bootstrap'
     ).never()
@@ -152,9 +153,63 @@ def test_copy_configuration_files_copies_each_configuration_file_and_parent_dire
     )
 
 
+def test_copy_configuration_files_with_copystat_error_falls_back_to_copymode():
+    flexmock(module.os).should_receive('makedirs').with_args(
+        '/run/borgmatic/bootstrap',
+        exist_ok=True,
+    ).never()
+    flexmock(module.shutil).should_receive('copystat').with_args(
+        '/',
+        '/run/borgmatic/bootstrap',
+    ).never()
+    flexmock(module).should_receive('copy_ownership').with_args(
+        '/', '/run/borgmatic/bootstrap'
+    ).never()
+    flexmock(module.os).should_receive('makedirs').with_args(
+        '/run/borgmatic/bootstrap/etc',
+        exist_ok=True,
+    ).once()
+    flexmock(module.shutil).should_receive('copystat').with_args(
+        '/etc',
+        '/run/borgmatic/bootstrap/etc',
+    ).once()
+    flexmock(module).should_receive('copy_ownership').with_args(
+        '/etc', '/run/borgmatic/bootstrap/etc'
+    ).once()
+    flexmock(module.os).should_receive('makedirs').with_args(
+        '/run/borgmatic/bootstrap/etc/borgmatic',
+        exist_ok=True,
+    ).once()
+    flexmock(module.shutil).should_receive('copystat').with_args(
+        '/etc/borgmatic',
+        '/run/borgmatic/bootstrap/etc/borgmatic',
+    ).and_raise(PermissionError)
+    flexmock(module.shutil).should_receive('copymode').with_args(
+        '/etc/borgmatic',
+        '/run/borgmatic/bootstrap/etc/borgmatic',
+    ).once()
+    flexmock(module).should_receive('copy_ownership').with_args(
+        '/etc/borgmatic', '/run/borgmatic/bootstrap/etc/borgmatic'
+    ).once()
+    flexmock(module.shutil).should_receive('copy2').with_args(
+        '/etc/borgmatic/config.yaml',
+        '/run/borgmatic/bootstrap/etc/borgmatic/config.yaml',
+        follow_symlinks=False,
+    ).once()
+    flexmock(module).should_receive('copy_ownership').with_args(
+        '/etc/borgmatic/config.yaml', '/run/borgmatic/bootstrap/etc/borgmatic/config.yaml'
+    ).once()
+
+    module.copy_configuration_files(
+        ('/etc/borgmatic/config.yaml',),
+        '/run/borgmatic/bootstrap',
+    )
+
+
 def test_copy_configuration_files_with_config_filename_colliding_with_manifest_raises():
     flexmock(module.os).should_receive('makedirs').never()
     flexmock(module.shutil).should_receive('copystat').never()
+    flexmock(module.shutil).should_receive('copymode').never()
     flexmock(module).should_receive('copy_ownership').never()
     flexmock(module.shutil).should_receive('copy2').never()
 

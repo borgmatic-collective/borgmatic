@@ -101,7 +101,15 @@ def copy_configuration_files(config_paths, bootstrap_path):
             )
 
             os.makedirs(destination_fragment, exist_ok=True)
-            shutil.copystat(config_path_fragment, destination_fragment)
+
+            # On macOS, copystat() can fail e.g. on directories with file flags like SF_NOUNLINK.
+            # So fall back to copymode(), so at minimum the mode gets copied. This mirrors the
+            # best-effort approach of copy_ownership() below.
+            try:
+                shutil.copystat(config_path_fragment, destination_fragment)
+            except OSError:
+                shutil.copymode(config_path_fragment, destination_fragment)
+
             copy_ownership(config_path_fragment, destination_fragment)
 
         # Copy the final configuration file.
