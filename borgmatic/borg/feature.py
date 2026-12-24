@@ -20,6 +20,7 @@ class Feature(Enum):
     NO_PRUNE_STATS = 14
     DRY_RUN_COMPACT = 15
     REMOTE_PATH_ENVIRONMENT_VARIABLE = 16
+    HARD_LINK_ID_FORMAT = 17
 
 
 FEATURE_TO_MINIMUM_BORG_VERSION = {
@@ -39,6 +40,7 @@ FEATURE_TO_MINIMUM_BORG_VERSION = {
     Feature.NO_PRUNE_STATS: parse('2.0.0b10'),  # prune --stats is not available
     Feature.DRY_RUN_COMPACT: parse('1.2.9'),  # borg compact --dry-run support
     Feature.REMOTE_PATH_ENVIRONMENT_VARIABLE: parse('2.0.0b23'),  # BORG_REMOTE_PATH and no flag
+    Feature.HARD_LINK_ID_FORMAT: parse('2.0.0a2'),  # borg list --format hlid
 }
 
 

@@ -1,4 +1,7 @@
 2.2.4.dev0
+ * #1398: Fix the "spot" check to work with Borg 2. This fix replaces the XXH64 hash algorithm with
+   BLAKE2b and deprecates the "xxh64sum_command" option. You can change the hash algorithm via
+   a new "hash_algorithm" option.
  * #1413: Fix a regression in the "create" action on macOS in which storing configuration files in
    support of the "bootstrap" action could error with "Operation not permitted".
 

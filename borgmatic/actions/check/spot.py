@@ -1,12 +1,11 @@
 import contextlib
+import hashlib
 import itertools
 import logging
 import os
 import pathlib
 import random
-import shlex
 import stat
-import subprocess
 import textwrap
 
 import borgmatic.actions.check.paths
@@ -96,10 +95,20 @@ def collect_spot_check_source_paths(
             borg_exit_codes=config.get('borg_exit_codes'),
         )
 
+        # In a Borg 1 create dry run, a "-" path prefix means included and "x" means excluded. But
+        # with Borg2, "+" means included and "-" means excluded!
+        included_path_prefix = (
+            '+ '
+            if borgmatic.borg.feature.available(
+                borgmatic.borg.feature.Feature.EXCLUDED_FILES_MINUS, local_borg_version
+            )
+            else '- '
+        )
+
         paths = (
             path_line.split(' ', 1)[1]
             for path_line in path_lines
-            if path_line and path_line.startswith(('- ', '+ '))
+            if path_line and path_line.startswith(included_path_prefix)
         )
 
         return tuple(
@@ -170,7 +179,7 @@ def hashable_source_path(full_source_path):
         return False
 
 
-def compare_spot_check_hashes(
+def compare_spot_check_hashes(  # noqa: PLR0912
     repository,
     archive,
     config,
@@ -193,6 +202,13 @@ def compare_spot_check_hashes(
     # Based on the configured sample percentage, come up with a list of random sample files from the
     # source directories.
     spot_check_config = next(check for check in config['checks'] if check['name'] == 'spot')
+    hash_algorithm = spot_check_config.get('hash_algorithm', 'blake2b')
+
+    if 'xxh64sum_command' in spot_check_config:  # pragma: no cover
+        logger.warning(
+            'The spot check "xxh64sum_command" option is deprecated, unused, and will be removed from a future release.'
+        )
+
     sample_count = max(
         int(len(source_paths) * (min(spot_check_config['data_sample_percentage'], 100) / 100)),
         1,
@@ -212,8 +228,19 @@ def compare_spot_check_hashes(
     source_sample_paths_iterator = iter(source_sample_paths)
     source_hashes = {}
     archive_hashes = {}
-    hard_link_archive_paths = set()
+    excluded_hard_link_archive_paths = set()
     source_to_archive_paths = {}
+
+    # If the current version of Borg supports the hard link ID format ("hlid", introduced in
+    # Borg 2), then that means it natively supports hashing of hard links—and therefore we don't
+    # need to request a link target in order to skip hard link hashing below.
+    link_target_format = (
+        ''
+        if borgmatic.borg.feature.available(
+            borgmatic.borg.feature.Feature.HARD_LINK_ID_FORMAT, local_borg_version
+        )
+        else '{linktarget}'
+    )
 
     # Only hash a few thousand files at a time (a subset of the total paths) to avoid an "Argument
     # list too long" shell error.
@@ -230,71 +257,22 @@ def compare_spot_check_hashes(
             path for path in source_sample_paths_subset if path in hashable_source_sample_path
         )
 
-        try:
-            hash_lines = borgmatic.execute.execute_command_and_capture_output(
-                tuple(
-                    shlex.quote(part)
-                    for part in shlex.split(spot_check_config.get('xxh64sum_command', 'xxh64sum'))
-                )
-                + hash_paths,
-                working_directory=working_directory,
-            )
-            source_hashes.update(
-                **dict(
-                    zip(
-                        # xxh64sum rewrites/escapes the paths that it returns alongside its hashes, for
-                        # instance if they contain special characters. When that happens, they don't
-                        # match the original source paths and therefore hash lookups fail. So when
-                        # building this lookup dict, use the original unaltered paths we provided as
-                        # input to xxh64sum.
-                        hash_paths,
-                        (
-                            # For some reason, xxh64sum prefixes the hash with a backslash if the path
-                            # contains a newline. Work around that.
-                            line.split('  ', 1)[0].lstrip('\\')
-                            for line in hash_lines
-                        ),
-                        strict=False,
-                    ),
-                    # Represent non-existent files as having empty hashes so the comparison below
-                    # still works. Same thing for symlinks and block/character devices, since Borg
-                    # produces empty archive hashes for them (except for devices when "read_special"
-                    # is set, which won't match here).
-                    **{
-                        path: ''
-                        for path in source_sample_paths_subset
-                        if path not in hashable_source_sample_path
-                    },
-                ),
-            )
-        except subprocess.CalledProcessError:
-            # This can happen if a file we planned to hash gets deleted right before we try to hash
-            # it. Falling back to individual file hashing allows us to find and mark just the
-            # file(s) with problems instead of failing the whole batch.
-            logger.warning(
-                'Bulk source path hashing failed for this batch; falling back to individual file hashing'
-            )
+        for hash_path in hash_paths:
+            try:
+                with open(os.path.join(working_directory or '', hash_path), 'rb') as hash_file:
+                    source_hashes[hash_path] = hashlib.file_digest(
+                        hash_file, hash_algorithm
+                    ).hexdigest()
+            except OSError:
+                logger.warning(f'Source path hashing failed for {hash_path}; treating as missing')
+                source_hashes[hash_path] = ''
 
-            for hash_path in hash_paths:
-                try:
-                    hash_lines = borgmatic.execute.execute_command_and_capture_output(
-                        (
-                            *(
-                                shlex.quote(part)
-                                for part in shlex.split(
-                                    spot_check_config.get('xxh64sum_command', 'xxh64sum')
-                                )
-                            ),
-                            hash_path,
-                        ),
-                        working_directory=working_directory,
-                    )
-                    source_hashes[hash_path] = next(hash_lines).split('  ', 1)[0].lstrip('\\')
-                except (subprocess.CalledProcessError, StopIteration):
-                    logger.warning(
-                        f'Source path hashing failed for {hash_path}; treating as missing'
-                    )
-                    source_hashes[hash_path] = ''
+        # Represent non-existent files as having empty hashes so the comparison below still works.
+        # Same thing for symlinks and block/character devices, since Borg produces empty archive
+        # hashes for them (except for devices when "read_special" is set, which won't match here).
+        for source_path in source_sample_paths_subset:
+            if source_path not in hashable_source_sample_path:
+                source_hashes[source_path] = ''
 
         source_to_archive_paths.update(
             {
@@ -307,6 +285,9 @@ def compare_spot_check_hashes(
         archive_sample_paths_subset = tuple(
             source_to_archive_paths[source_path] for source_path in source_sample_paths_subset
         )
+        path_format = (
+            '{HASH_ALGORITHM}{path}'.replace('HASH_ALGORITHM', hash_algorithm) + link_target_format
+        )
 
         # Get the hash for each file in the archive.
         for entry in borgmatic.borg.list.capture_archive_listing(
@@ -316,21 +297,21 @@ def compare_spot_check_hashes(
             local_borg_version,
             global_arguments,
             list_paths=archive_sample_paths_subset,
-            path_format='{xxh64}{path}{linktarget}{target}',
+            path_format=path_format,
             local_path=local_path,
             remote_path=remote_path,
         ):
             if not entry:
                 continue
 
-            # Borg can't get hashes of stored hard links. So if this is a hard link path (and not
-            # deemed as the "original" by Borg), then save it off so we can skip hashing of it
-            # below.
-            if entry.get('linktarget') or entry.get('target'):
-                hard_link_archive_paths.add(entry['path'])
+            # Borg 1 can't get hashes of stored hard links. So if this is a Borg 1 hard link path
+            # (and not deemed as the "original" by Borg), then save it off so we can skip hashing of
+            # it below.
+            if entry.get('linktarget'):
+                excluded_hard_link_archive_paths.add(entry['path'])
                 continue
 
-            archive_hashes[entry['path']] = entry['xxh64']
+            archive_hashes[entry['path']] = entry[hash_algorithm]
 
     # Compare the source hashes with the archive hashes to see how many match.
     failing_paths = []
@@ -338,7 +319,7 @@ def compare_spot_check_hashes(
     for source_path, source_hash in source_hashes.items():
         archive_path = source_to_archive_paths[source_path]
 
-        if archive_path in hard_link_archive_paths:
+        if archive_path in excluded_hard_link_archive_paths:
             continue
 
         archive_hash = archive_hashes.get(archive_path)

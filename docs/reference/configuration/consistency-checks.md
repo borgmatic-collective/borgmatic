@@ -72,10 +72,8 @@ archive might be too slow, the spot check supports *sampling* a percentage of
 your source files for the comparison, ensuring they fall within configured
 tolerances.
 
-Here's how it works. Start by installing the `xxhash` OS package if you don't
-already have it, so the spot check can run the `xxh64sum` command and
-efficiently hash files for comparison. Then add something like the following
-to your borgmatic configuration:
+Here's how you use it. Start by adding something like the following to your
+borgmatic configuration:
 
 ```yaml
 checks:
@@ -127,6 +125,26 @@ Because the spot check only looks at the most recent archive, you may not want
 to run it immediately after a `create` action (borgmatic's default behavior).
 Instead, it may make more sense to run the spot check on a separate schedule
 from `create`.
+
+<span class="minilink minilink-addedin">New in version 2.2.4</span> You can use
+the `hash_algorithm` option to set the algorithm that the spot check uses to
+compare source and archive files. For example:
+
+```yaml
+checks:
+    - name: spot
+      count_tolerance_percentage: 10
+      data_sample_percentage: 1
+      data_tolerance_percentage: 0.5
+      hash_algorithm: sha256
+```
+
+If unset, the hash algorithm defaults to `blake2b`.
+
+<span class="minilink minilink-addedin">Prior to version 2.2.4</span> borgmatic
+always used the `xxh64` hash algorithm, which required installation of the
+`xxhash` OS package so the spot check could run the `xxh64sum` command to hash
+files.
 
 
 ## Check frequency

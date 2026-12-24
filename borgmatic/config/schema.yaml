@@ -1005,14 +1005,28 @@ properties:
                               than or equal to the "contents_sample_percentage".
                               Required (and only valid) for the "spot" check.
                           example: 0.5
+                      hash_algorithm:
+                          type: string
+                          enum:
+                              - blake2b
+                              - blake2s
+                              - sha224
+                              - sha256
+                              - sha384
+                              - sha512
+                              - sha3_224
+                              - sha3_256
+                              - sha3_384
+                              - sha3_512
+                          description: |
+                              The hash algorithm used to compare source files
+                              with archive files for the "spot" check. Only
+                              valid for that check. Defaults to "blake2b".
                       xxh64sum_command:
                           type: string
                           description: |
-                              Command to use instead of "xxh64sum" to hash
-                              source files, usually found in an OS package named
-                              "xxhash". Do not substitute with a different hash
-                              type (SHA, MD5, etc.) or the check will never
-                              succeed. Only valid for the "spot" check.
+                              Deprecated and unused. Was the command to use
+                              instead of "xxh64sum" to hash source files.
                           example: /usr/local/bin/xxh64sum
         description: |
             List of one or more consistency checks to run on a periodic basis

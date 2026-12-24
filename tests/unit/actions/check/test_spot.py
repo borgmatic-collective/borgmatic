@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 from flexmock import flexmock
 
@@ -60,9 +62,11 @@ def test_collect_spot_check_source_paths_parses_borg_output_and_includes_bootstr
     ).and_yield(
         'warning: stuff',
         '- /etc/path',
+        'x /etc/excluded',
         '+ /etc/other',
         '? /nope',
     )
+    flexmock(module.borgmatic.borg.feature).should_receive('available').and_return(False)
     flexmock(module).should_receive('borg_parity_source_path').and_return(True)
 
     assert module.collect_spot_check_source_paths(
@@ -74,7 +78,55 @@ def test_collect_spot_check_source_paths_parses_borg_output_and_includes_bootstr
         local_path=flexmock(),
         remote_path=flexmock(),
         borgmatic_runtime_directory='/run/borgmatic',
-    ) == ('/etc/path', '/etc/other')
+    ) == ('/etc/path',)
+
+
+def test_collect_spot_check_source_paths_with_feature_available_parses_borg_output_assuming_borg_2_path_prefix():
+    flexmock(module.borgmatic.hooks.dispatch).should_receive('call_hooks').and_return(
+        {'hook1': False, 'hook2': True},
+    )
+    flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
+        flexmock(),
+    )
+    flexmock(module.borgmatic.borg.create).should_receive('make_base_create_command').with_args(
+        dry_run=True,
+        repository_path='repo',
+        config=object,
+        patterns=object,
+        local_borg_version=object,
+        global_arguments=object,
+        borgmatic_runtime_directory='/run/borgmatic',
+        local_path=object,
+        remote_path=object,
+        stream_processes=True,
+    ).and_return((('borg', 'create'), ('repo::archive',), flexmock()))
+    flexmock(module.contextlib).should_receive('closing').and_return(flexmock())
+    flexmock(module.borgmatic.borg.environment).should_receive('make_environment').and_return(
+        flexmock(),
+    )
+    flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(None)
+    flexmock(module.borgmatic.execute).should_receive(
+        'execute_command_and_capture_output',
+    ).and_yield(
+        'warning: stuff',
+        '- /etc/path',
+        'x /etc/excluded',
+        '+ /etc/other',
+        '? /nope',
+    )
+    flexmock(module.borgmatic.borg.feature).should_receive('available').and_return(True)
+    flexmock(module).should_receive('borg_parity_source_path').and_return(True)
+
+    assert module.collect_spot_check_source_paths(
+        repository={'path': 'repo'},
+        config={'working_directory': '/'},
+        patterns=flexmock(),
+        local_borg_version=flexmock(),
+        global_arguments=flexmock(),
+        local_path=flexmock(),
+        remote_path=flexmock(),
+        borgmatic_runtime_directory='/run/borgmatic',
+    ) == ('/etc/other',)
 
 
 def test_collect_spot_check_source_paths_with_non_borg_parity_paths_omits_them():
@@ -106,9 +158,10 @@ def test_collect_spot_check_source_paths_with_non_borg_parity_paths_omits_them()
     ).and_yield(
         'warning: stuff',
         '- /etc/path',
-        '+ /etc/other',
+        '- /etc/other',
         '? /nope',
     )
+    flexmock(module.borgmatic.borg.feature).should_receive('available').and_return(False)
     flexmock(module).should_receive('borg_parity_source_path').with_args('/etc/path').and_return(
         True
     )
@@ -157,9 +210,10 @@ def test_collect_spot_check_source_paths_omits_progress_from_create_dry_run_comm
     ).and_yield(
         'warning: stuff',
         '- /etc/path',
-        '+ /etc/other',
+        '- /etc/other',
         '? /nope',
     )
+    flexmock(module.borgmatic.borg.feature).should_receive('available').and_return(False)
     flexmock(module).should_receive('borg_parity_source_path').and_return(True)
 
     assert module.collect_spot_check_source_paths(
@@ -203,9 +257,10 @@ def test_collect_spot_check_source_paths_passes_through_stream_processes_false()
     ).and_yield(
         'warning: stuff',
         '- /etc/path',
-        '+ /etc/other',
+        '- /etc/other',
         '? /nope',
     )
+    flexmock(module.borgmatic.borg.feature).should_receive('available').and_return(False)
     flexmock(module).should_receive('borg_parity_source_path').and_return(True)
 
     assert module.collect_spot_check_source_paths(
@@ -249,9 +304,10 @@ def test_collect_spot_check_source_paths_without_working_directory_parses_borg_o
     ).and_yield(
         'warning: stuff',
         '- /etc/path',
-        '+ /etc/other',
+        '- /etc/other',
         '? /nope',
     )
+    flexmock(module.borgmatic.borg.feature).should_receive('available').and_return(False)
     flexmock(module).should_receive('borg_parity_source_path').and_return(True)
 
     assert module.collect_spot_check_source_paths(
@@ -383,9 +439,10 @@ def test_collect_spot_check_source_paths_uses_working_directory():
     ).and_yield(
         'warning: stuff',
         '- foo',
-        '+ bar',
+        '- bar',
         '? /nope',
     )
+    flexmock(module.borgmatic.borg.feature).should_receive('available').and_return(False)
     flexmock(module).should_receive('borg_parity_source_path').with_args(
         '/working/dir/foo'
     ).and_return(True)
@@ -434,10 +491,11 @@ def test_collect_spot_check_source_paths_deduplicates_borg_output_paths():
     ).and_yield(
         'warning: stuff',
         '- /etc/path',
-        '+ /etc/other',
+        '- /etc/other',
         '? /nope',
         '- /etc/path',
     )
+    flexmock(module.borgmatic.borg.feature).should_receive('available').and_return(False)
     flexmock(module).should_receive('borg_parity_source_path').and_return(True)
 
     assert module.collect_spot_check_source_paths(
@@ -487,19 +545,23 @@ def test_compare_spot_check_hashes_returns_paths_having_failing_hashes():
         None,
     )
     flexmock(module).should_receive('hashable_source_path').and_return(True)
-    flexmock(module.borgmatic.execute).should_receive(
-        'execute_command_and_capture_output',
-    ).with_args(('xxh64sum', '/foo', '/bar'), working_directory=None).and_yield(
-        'hash1  /foo',
-        'hash2  /bar',
-    )
+    builtins = flexmock(sys.modules['builtins'])
+    builtins.should_receive('open').with_args('/foo', 'rb').and_return(foo_file := flexmock())
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        foo_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash1'))
+    builtins.should_receive('open').with_args('/bar', 'rb').and_return(bar_file := flexmock())
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        bar_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash2'))
     flexmock(module.borgmatic.actions.check.paths).should_receive(
         'map_source_path_to_archive_path'
     ).replace_with(lambda source_path, *other: source_path.lstrip('/'))
+    flexmock(module.borgmatic.borg.feature).should_receive('available').and_return(False)
     flexmock(module.borgmatic.borg.list).should_receive('capture_archive_listing').and_yield(
-        {'xxh64': 'hash1', 'path': 'foo', 'linktarget': ''},
+        {'blake2b': 'hash1', 'path': 'foo', 'linktarget': ''},
         {},
-        {'xxh64': 'nothash2', 'path': 'bar', 'linktarget': ''},
+        {'blake2b': 'nothash2', 'path': 'bar', 'linktarget': ''},
     )
 
     assert module.compare_spot_check_hashes(
@@ -532,7 +594,7 @@ def test_compare_spot_check_hashes_returns_paths_having_failing_hashes():
     ) == ('/bar',)
 
 
-def test_compare_spot_check_hashes_handles_weird_backslashed_hashes_from_xxh64sum():
+def test_compare_spot_check_hashes_with_hash_algorithm_hashes_with_it():
     flexmock(module.random).should_receive('SystemRandom').and_return(
         flexmock(sample=lambda population, count: population[:count]),
     )
@@ -540,18 +602,23 @@ def test_compare_spot_check_hashes_handles_weird_backslashed_hashes_from_xxh64su
         None,
     )
     flexmock(module).should_receive('hashable_source_path').and_return(True)
-    flexmock(module.borgmatic.execute).should_receive(
-        'execute_command_and_capture_output',
-    ).with_args(('xxh64sum', '/foo', '/bar'), working_directory=None).and_yield(
-        '\\hash1  /foo',
-        '\\hash2  /bar',
+    builtins = flexmock(sys.modules['builtins'])
+    builtins.should_receive('open').with_args('/foo', 'rb').and_return(foo_file := flexmock())
+    flexmock(module.hashlib).should_receive('file_digest').with_args(foo_file, 'sha256').and_return(
+        flexmock(hexdigest=lambda: 'hash1')
+    )
+    builtins.should_receive('open').with_args('/bar', 'rb').and_return(bar_file := flexmock())
+    flexmock(module.hashlib).should_receive('file_digest').with_args(bar_file, 'sha256').and_return(
+        flexmock(hexdigest=lambda: 'hash2')
     )
     flexmock(module.borgmatic.actions.check.paths).should_receive(
         'map_source_path_to_archive_path'
     ).replace_with(lambda source_path, *other: source_path.lstrip('/'))
+    flexmock(module.borgmatic.borg.feature).should_receive('available').and_return(False)
     flexmock(module.borgmatic.borg.list).should_receive('capture_archive_listing').and_yield(
-        {'xxh64': 'hash1', 'path': 'foo', 'linktarget': ''},
-        {'xxh64': 'nothash2', 'path': 'bar', 'linktarget': ''},
+        {'sha256': 'hash1', 'path': 'foo', 'linktarget': ''},
+        {},
+        {'sha256': 'nothash2', 'path': 'bar', 'linktarget': ''},
     )
 
     assert module.compare_spot_check_hashes(
@@ -566,6 +633,7 @@ def test_compare_spot_check_hashes_handles_weird_backslashed_hashes_from_xxh64su
                 {
                     'name': 'spot',
                     'data_sample_percentage': 50,
+                    'hash_algorithm': 'sha256',
                 },
             ],
         },
@@ -584,7 +652,7 @@ def test_compare_spot_check_hashes_handles_weird_backslashed_hashes_from_xxh64su
     ) == ('/bar',)
 
 
-def test_compare_spot_check_hashes_handles_incorrect_path_names_from_xxh64sum():
+def test_compare_spot_check_hashes_treats_hash_error_as_empty_hash():
     flexmock(module.random).should_receive('SystemRandom').and_return(
         flexmock(sample=lambda population, count: population[:count]),
     )
@@ -592,80 +660,23 @@ def test_compare_spot_check_hashes_handles_incorrect_path_names_from_xxh64sum():
         None,
     )
     flexmock(module).should_receive('hashable_source_path').and_return(True)
-    flexmock(module.borgmatic.execute).should_receive(
-        'execute_command_and_capture_output',
-    ).with_args(('xxh64sum', '/foo', '/bar'), working_directory=None).and_yield(
-        'hash1  /foo/wrong/path',
-        'hash2  /bar/wrong/path',
+    builtins = flexmock(sys.modules['builtins'])
+    builtins.should_receive('open').with_args('/foo', 'rb').and_return(foo_file := flexmock())
+    flexmock(module.hashlib).should_receive('file_digest').with_args(foo_file, 'blake2b').and_raise(
+        PermissionError
     )
+    builtins.should_receive('open').with_args('/bar', 'rb').and_return(bar_file := flexmock())
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        bar_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash2'))
     flexmock(module.borgmatic.actions.check.paths).should_receive(
         'map_source_path_to_archive_path'
     ).replace_with(lambda source_path, *other: source_path.lstrip('/'))
+    flexmock(module.borgmatic.borg.feature).should_receive('available').and_return(False)
     flexmock(module.borgmatic.borg.list).should_receive('capture_archive_listing').and_yield(
-        {'xxh64': 'hash1', 'path': 'foo', 'linktarget': ''},
-        {'xxh64': 'nothash2', 'path': 'bar', 'linktarget': ''},
-    )
-
-    assert module.compare_spot_check_hashes(
-        repository={'path': 'repo'},
-        archive='archive',
-        config={
-            'checks': [
-                {
-                    'name': 'archives',
-                    'frequency': '2 weeks',
-                },
-                {
-                    'name': 'spot',
-                    'data_sample_percentage': 50,
-                },
-            ],
-        },
-        local_borg_version=flexmock(),
-        global_arguments=flexmock(),
-        local_path=flexmock(),
-        remote_path=flexmock(),
-        source_paths=('/foo', '/bar', '/baz', '/quux'),
-        archive_paths={'foo', 'bar', 'baz', 'quux'},
-        source_to_archive_root_paths=(
-            ('/foo', 'foo'),
-            ('/bar', 'bar'),
-            ('/baz', 'baz'),
-            ('/quux', 'quux'),
-        ),
-    ) == ('/bar',)
-
-
-def test_compare_spot_check_hashes_with_xxh64sum_failure_falls_back_to_individual_file_hashing():
-    flexmock(module.random).should_receive('SystemRandom').and_return(
-        flexmock(sample=lambda population, count: population[:count]),
-    )
-    flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
-        None,
-    )
-    flexmock(module).should_receive('hashable_source_path').and_return(True)
-    flexmock(module.borgmatic.execute).should_receive(
-        'execute_command_and_capture_output',
-    ).with_args(('xxh64sum', '/foo', '/bar'), working_directory=None).and_raise(
-        module.subprocess.CalledProcessError(1, 'wtf')
-    )
-    flexmock(module.borgmatic.execute).should_receive(
-        'execute_command_and_capture_output',
-    ).with_args(('xxh64sum', '/foo'), working_directory=None).and_raise(
-        module.subprocess.CalledProcessError(1, 'wtf')
-    ).once()
-    flexmock(module.borgmatic.execute).should_receive(
-        'execute_command_and_capture_output',
-    ).with_args(('xxh64sum', '/bar'), working_directory=None).and_yield(
-        'hash2  /bar',
-    ).once()
-
-    flexmock(module.borgmatic.actions.check.paths).should_receive(
-        'map_source_path_to_archive_path'
-    ).replace_with(lambda source_path, *other: source_path.lstrip('/'))
-    flexmock(module.borgmatic.borg.list).should_receive('capture_archive_listing').and_yield(
-        {'xxh64': 'hash1', 'path': 'foo', 'linktarget': ''},
-        {'xxh64': 'hash2', 'path': 'bar', 'linktarget': ''},
+        {'blake2b': 'hash1', 'path': 'foo', 'linktarget': ''},
+        {},
+        {'blake2b': 'hash2', 'path': 'bar', 'linktarget': ''},
     )
 
     assert module.compare_spot_check_hashes(
@@ -706,18 +717,22 @@ def test_compare_spot_check_hashes_returns_relative_paths_having_failing_hashes(
         None,
     )
     flexmock(module).should_receive('hashable_source_path').and_return(True)
-    flexmock(module.borgmatic.execute).should_receive(
-        'execute_command_and_capture_output',
-    ).with_args(('xxh64sum', 'foo', 'bar'), working_directory=None).and_yield(
-        'hash1  foo',
-        'hash2  bar',
-    )
+    builtins = flexmock(sys.modules['builtins'])
+    builtins.should_receive('open').with_args('foo', 'rb').and_return(foo_file := flexmock())
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        foo_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash1'))
+    builtins.should_receive('open').with_args('bar', 'rb').and_return(bar_file := flexmock())
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        bar_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash2'))
     flexmock(module.borgmatic.actions.check.paths).should_receive(
         'map_source_path_to_archive_path'
     ).replace_with(lambda source_path, *other: source_path.lstrip('/'))
+    flexmock(module.borgmatic.borg.feature).should_receive('available').and_return(False)
     flexmock(module.borgmatic.borg.list).should_receive('capture_archive_listing').and_yield(
-        {'xxh64': 'hash1', 'path': 'foo', 'linktarget': ''},
-        {'xxh64': 'nothash2', 'path': 'bar', 'linktarget': ''},
+        {'blake2b': 'hash1', 'path': 'foo', 'linktarget': ''},
+        {'blake2b': 'nothash2', 'path': 'bar', 'linktarget': ''},
     )
 
     assert module.compare_spot_check_hashes(
@@ -758,18 +773,22 @@ def test_compare_spot_check_hashes_handles_data_sample_percentage_above_100():
         None,
     )
     flexmock(module).should_receive('hashable_source_path').and_return(True)
-    flexmock(module.borgmatic.execute).should_receive(
-        'execute_command_and_capture_output',
-    ).with_args(('xxh64sum', '/foo', '/bar'), working_directory=None).and_yield(
-        'hash1  /foo',
-        'hash2  /bar',
-    )
+    builtins = flexmock(sys.modules['builtins'])
+    builtins.should_receive('open').with_args('/foo', 'rb').and_return(foo_file := flexmock())
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        foo_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash1'))
+    builtins.should_receive('open').with_args('/bar', 'rb').and_return(bar_file := flexmock())
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        bar_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash2'))
     flexmock(module.borgmatic.actions.check.paths).should_receive(
         'map_source_path_to_archive_path'
     ).replace_with(lambda source_path, *other: source_path.lstrip('/'))
+    flexmock(module.borgmatic.borg.feature).should_receive('available').and_return(False)
     flexmock(module.borgmatic.borg.list).should_receive('capture_archive_listing').and_yield(
-        {'xxh64': 'nothash1', 'path': 'foo', 'linktarget': ''},
-        {'xxh64': 'nothash2', 'path': 'bar', 'linktarget': ''},
+        {'blake2b': 'nothash1', 'path': 'foo', 'linktarget': ''},
+        {'blake2b': 'nothash2', 'path': 'bar', 'linktarget': ''},
     )
 
     assert module.compare_spot_check_hashes(
@@ -797,55 +816,6 @@ def test_compare_spot_check_hashes_handles_data_sample_percentage_above_100():
     ) == ('/foo', '/bar')
 
 
-def test_compare_spot_check_hashes_uses_xxh64sum_command_option():
-    flexmock(module.random).should_receive('SystemRandom').and_return(
-        flexmock(sample=lambda population, count: population[:count]),
-    )
-    flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
-        None,
-    )
-    flexmock(module).should_receive('hashable_source_path').and_return(True)
-    flexmock(module.borgmatic.execute).should_receive(
-        'execute_command_and_capture_output',
-    ).with_args(
-        ('/usr/local/bin/xxhsum', '-H64', '/foo', '/bar'),
-        working_directory=None,
-    ).and_yield('hash1  /foo', 'hash2  /bar')
-    flexmock(module.borgmatic.actions.check.paths).should_receive(
-        'map_source_path_to_archive_path'
-    ).replace_with(lambda source_path, *other: source_path.lstrip('/'))
-    flexmock(module.borgmatic.borg.list).should_receive('capture_archive_listing').and_yield(
-        {'xxh64': 'hash1', 'path': 'foo', 'linktarget': ''},
-        {'xxh64': 'nothash2', 'path': 'bar', 'linktarget': ''},
-    )
-
-    assert module.compare_spot_check_hashes(
-        repository={'path': 'repo'},
-        archive='archive',
-        config={
-            'checks': [
-                {
-                    'name': 'spot',
-                    'data_sample_percentage': 50,
-                    'xxh64sum_command': '/usr/local/bin/xxhsum -H64',
-                },
-            ],
-        },
-        local_borg_version=flexmock(),
-        global_arguments=flexmock(),
-        local_path=flexmock(),
-        remote_path=flexmock(),
-        source_paths=('/foo', '/bar', '/baz', '/quux'),
-        archive_paths={'foo', 'bar', 'baz', 'quux'},
-        source_to_archive_root_paths=(
-            ('/foo', 'foo'),
-            ('/bar', 'bar'),
-            ('/baz', 'baz'),
-            ('/quux', 'quux'),
-        ),
-    ) == ('/bar',)
-
-
 def test_compare_spot_check_hashes_considers_path_missing_from_archive_as_not_matching():
     flexmock(module.random).should_receive('SystemRandom').and_return(
         flexmock(sample=lambda population, count: population[:count]),
@@ -854,17 +824,21 @@ def test_compare_spot_check_hashes_considers_path_missing_from_archive_as_not_ma
         None,
     )
     flexmock(module).should_receive('hashable_source_path').and_return(True)
-    flexmock(module.borgmatic.execute).should_receive(
-        'execute_command_and_capture_output',
-    ).with_args(('xxh64sum', '/foo', '/bar'), working_directory=None).and_yield(
-        'hash1  /foo',
-        'hash2  /bar',
-    )
+    builtins = flexmock(sys.modules['builtins'])
+    builtins.should_receive('open').with_args('/foo', 'rb').and_return(foo_file := flexmock())
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        foo_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash1'))
+    builtins.should_receive('open').with_args('/bar', 'rb').and_return(bar_file := flexmock())
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        bar_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash2'))
     flexmock(module.borgmatic.actions.check.paths).should_receive(
         'map_source_path_to_archive_path'
     ).replace_with(lambda source_path, *other: source_path.lstrip('/'))
+    flexmock(module.borgmatic.borg.feature).should_receive('available').and_return(False)
     flexmock(module.borgmatic.borg.list).should_receive('capture_archive_listing').and_yield(
-        {'xxh64': 'hash1', 'path': 'foo', 'linktarget': ''}
+        {'blake2b': 'hash1', 'path': 'foo', 'linktarget': ''}
     )
 
     assert module.compare_spot_check_hashes(
@@ -893,7 +867,7 @@ def test_compare_spot_check_hashes_considers_path_missing_from_archive_as_not_ma
     ) == ('/bar',)
 
 
-def test_compare_spot_check_hashes_skips_hardlink_path_in_archive():
+def test_compare_spot_check_hashes_skips_hard_link_path_in_archive():
     flexmock(module.random).should_receive('SystemRandom').and_return(
         flexmock(sample=lambda population, count: population[:count]),
     )
@@ -901,20 +875,86 @@ def test_compare_spot_check_hashes_skips_hardlink_path_in_archive():
         None,
     )
     flexmock(module).should_receive('hashable_source_path').and_return(True)
-    flexmock(module.borgmatic.execute).should_receive(
-        'execute_command_and_capture_output',
-    ).with_args(('xxh64sum', '/foo', '/bar', '/hard/./link'), working_directory=None).and_yield(
-        'hash1  /foo',
-        'hash2  /bar',
-        'hash1  /hard/./link',
+    builtins = flexmock(sys.modules['builtins'])
+    builtins.should_receive('open').with_args('/foo', 'rb').and_return(foo_file := flexmock())
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        foo_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash1'))
+    builtins.should_receive('open').with_args('/bar', 'rb').and_return(bar_file := flexmock())
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        bar_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash2'))
+    builtins.should_receive('open').with_args('/hard/./link', 'rb').and_return(
+        hard_link_file := flexmock()
     )
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        hard_link_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash1'))
     flexmock(module.borgmatic.actions.check.paths).should_receive(
         'map_source_path_to_archive_path'
     ).replace_with(lambda source_path, *other: source_path.split('/./')[-1].lstrip('/'))
+    flexmock(module.borgmatic.borg.feature).should_receive('available').and_return(False)
     flexmock(module.borgmatic.borg.list).should_receive('capture_archive_listing').and_yield(
-        {'xxh64': 'hash1', 'path': 'foo', 'linktarget': ''},
-        {'xxh64': 'hash2', 'path': 'bar', 'linktarget': ''},
-        {'xxh64': '', 'path': 'link', 'linktarget': 'foo'},
+        {'blake2b': 'hash1', 'path': 'foo', 'linktarget': ''},
+        {'blake2b': 'hash2', 'path': 'bar', 'linktarget': ''},
+        {'blake2b': '', 'path': 'link', 'linktarget': 'foo'},
+    )
+
+    assert (
+        module.compare_spot_check_hashes(
+            repository={'path': 'repo'},
+            archive='archive',
+            config={
+                'checks': [
+                    {
+                        'name': 'spot',
+                        'data_sample_percentage': 100,
+                    },
+                ],
+            },
+            local_borg_version=flexmock(),
+            global_arguments=flexmock(),
+            local_path=flexmock(),
+            remote_path=flexmock(),
+            source_paths=('/foo', '/bar', '/hard/./link'),
+            archive_paths={'foo', 'bar', 'link'},
+            source_to_archive_root_paths=(('/foo', 'foo'), ('/bar', 'bar'), ('/hard/link', 'link')),
+        )
+        == ()
+    )
+
+
+def test_compare_spot_check_hashes_with_feature_available_does_not_skip_hard_link_path_in_archive():
+    flexmock(module.random).should_receive('SystemRandom').and_return(
+        flexmock(sample=lambda population, count: population[:count]),
+    )
+    flexmock(module.borgmatic.config.paths).should_receive('get_working_directory').and_return(
+        None,
+    )
+    flexmock(module).should_receive('hashable_source_path').and_return(True)
+    builtins = flexmock(sys.modules['builtins'])
+    builtins.should_receive('open').with_args('/foo', 'rb').and_return(foo_file := flexmock())
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        foo_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash1'))
+    builtins.should_receive('open').with_args('/bar', 'rb').and_return(bar_file := flexmock())
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        bar_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash2'))
+    builtins.should_receive('open').with_args('/hard/./link', 'rb').and_return(
+        hard_link_file := flexmock()
+    )
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        hard_link_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash1'))
+    flexmock(module.borgmatic.actions.check.paths).should_receive(
+        'map_source_path_to_archive_path'
+    ).replace_with(lambda source_path, *other: source_path.split('/./')[-1].lstrip('/'))
+    flexmock(module.borgmatic.borg.feature).should_receive('available').and_return(True)
+    flexmock(module.borgmatic.borg.list).should_receive('capture_archive_listing').and_yield(
+        {'blake2b': 'hash1', 'path': 'foo'},
+        {'blake2b': 'hash2', 'path': 'bar'},
+        {'blake2b': 'hash1', 'path': 'link'},
     )
 
     assert (
@@ -950,15 +990,18 @@ def test_compare_spot_check_hashes_considers_symlink_path_as_not_matching():
     )
     flexmock(module).should_receive('hashable_source_path').with_args('/foo').and_return(True)
     flexmock(module).should_receive('hashable_source_path').with_args('/bar').and_return(False)
-    flexmock(module.borgmatic.execute).should_receive(
-        'execute_command_and_capture_output',
-    ).with_args(('xxh64sum', '/foo'), working_directory=None).and_yield('hash1  /foo')
+    builtins = flexmock(sys.modules['builtins'])
+    builtins.should_receive('open').with_args('/foo', 'rb').and_return(foo_file := flexmock())
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        foo_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash1'))
     flexmock(module.borgmatic.actions.check.paths).should_receive(
         'map_source_path_to_archive_path'
     ).replace_with(lambda source_path, *other: source_path.lstrip('/'))
+    flexmock(module.borgmatic.borg.feature).should_receive('available').and_return(False)
     flexmock(module.borgmatic.borg.list).should_receive('capture_archive_listing').and_yield(
-        {'xxh64': 'hash1', 'path': 'foo', 'linktarget': ''},
-        {'xxh64': 'hash2', 'path': 'bar', 'linktarget': ''},
+        {'blake2b': 'hash1', 'path': 'foo', 'linktarget': ''},
+        {'blake2b': 'hash2', 'path': 'bar', 'linktarget': ''},
     )
 
     assert module.compare_spot_check_hashes(
@@ -996,15 +1039,18 @@ def test_compare_spot_check_hashes_considers_borg_2_symlink_path_as_not_matching
     )
     flexmock(module).should_receive('hashable_source_path').with_args('/foo').and_return(True)
     flexmock(module).should_receive('hashable_source_path').with_args('/bar').and_return(False)
-    flexmock(module.borgmatic.execute).should_receive(
-        'execute_command_and_capture_output',
-    ).with_args(('xxh64sum', '/foo'), working_directory=None).and_yield('hash1  /foo')
+    builtins = flexmock(sys.modules['builtins'])
+    builtins.should_receive('open').with_args('/foo', 'rb').and_return(foo_file := flexmock())
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        foo_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash1'))
     flexmock(module.borgmatic.actions.check.paths).should_receive(
         'map_source_path_to_archive_path'
     ).replace_with(lambda source_path, *other: source_path.lstrip('/'))
+    flexmock(module.borgmatic.borg.feature).should_receive('available').and_return(True)
     flexmock(module.borgmatic.borg.list).should_receive('capture_archive_listing').and_yield(
-        {'xxh64': 'hash1', 'path': 'foo', 'target': ''},
-        {'xxh64': 'hash2', 'path': 'bar', 'target': ''},
+        {'blake2b': 'hash1', 'path': 'foo', 'target': ''},
+        {'blake2b': 'hash2', 'path': 'bar', 'target': ''},
     )
 
     assert module.compare_spot_check_hashes(
@@ -1042,15 +1088,18 @@ def test_compare_spot_check_hashes_considers_non_existent_path_as_not_matching()
     )
     flexmock(module).should_receive('hashable_source_path').with_args('/foo').and_return(True)
     flexmock(module).should_receive('hashable_source_path').with_args('/bar').and_return(False)
-    flexmock(module.borgmatic.execute).should_receive(
-        'execute_command_and_capture_output',
-    ).with_args(('xxh64sum', '/foo'), working_directory=None).and_yield('hash1  /foo')
+    builtins = flexmock(sys.modules['builtins'])
+    builtins.should_receive('open').with_args('/foo', 'rb').and_return(foo_file := flexmock())
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        foo_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash1'))
     flexmock(module.borgmatic.actions.check.paths).should_receive(
         'map_source_path_to_archive_path'
     ).replace_with(lambda source_path, *other: source_path.lstrip('/'))
+    flexmock(module.borgmatic.borg.feature).should_receive('available').and_return(False)
     flexmock(module.borgmatic.borg.list).should_receive('capture_archive_listing').and_yield(
-        {'xxh64': 'hash1', 'path': 'foo', 'linktarget': ''},
-        {'xxh64': 'hash2', 'path': 'bar', 'linktarget': ''},
+        {'blake2b': 'hash1', 'path': 'foo', 'linktarget': ''},
+        {'blake2b': 'hash2', 'path': 'bar', 'linktarget': ''},
     )
 
     assert module.compare_spot_check_hashes(
@@ -1079,7 +1128,7 @@ def test_compare_spot_check_hashes_considers_non_existent_path_as_not_matching()
     ) == ('/bar',)
 
 
-def test_compare_spot_check_hashes_with_too_many_paths_feeds_them_to_commands_in_chunks():
+def test_compare_spot_check_hashes_with_too_many_paths_processes_them_in_chunks():
     flexmock(module).SAMPLE_PATHS_SUBSET_COUNT = 2
     flexmock(module.random).should_receive('SystemRandom').and_return(
         flexmock(sample=lambda population, count: population[:count]),
@@ -1088,27 +1137,33 @@ def test_compare_spot_check_hashes_with_too_many_paths_feeds_them_to_commands_in
         None,
     )
     flexmock(module).should_receive('hashable_source_path').and_return(True)
-    flexmock(module.borgmatic.execute).should_receive(
-        'execute_command_and_capture_output',
-    ).with_args(('xxh64sum', '/foo', '/bar'), working_directory=None).and_yield(
-        'hash1  /foo',
-        'hash2  /bar',
-    )
-    flexmock(module.borgmatic.execute).should_receive(
-        'execute_command_and_capture_output',
-    ).with_args(('xxh64sum', '/baz', '/quux'), working_directory=None).and_yield(
-        'hash3  /baz',
-        'hash4  /quux',
-    )
+    builtins = flexmock(sys.modules['builtins'])
+    builtins.should_receive('open').with_args('/foo', 'rb').and_return(foo_file := flexmock())
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        foo_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash1'))
+    builtins.should_receive('open').with_args('/bar', 'rb').and_return(bar_file := flexmock())
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        bar_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash2'))
+    builtins.should_receive('open').with_args('/baz', 'rb').and_return(baz_file := flexmock())
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        baz_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash3'))
+    builtins.should_receive('open').with_args('/quux', 'rb').and_return(quux_file := flexmock())
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        quux_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash4'))
     flexmock(module.borgmatic.actions.check.paths).should_receive(
         'map_source_path_to_archive_path'
     ).replace_with(lambda source_path, *other: source_path.lstrip('/'))
+    flexmock(module.borgmatic.borg.feature).should_receive('available').and_return(False)
     flexmock(module.borgmatic.borg.list).should_receive('capture_archive_listing').and_yield(
-        {'xxh64': 'hash1', 'path': 'foo', 'linktarget': ''},
-        {'xxh64': 'hash2', 'path': 'bar', 'linktarget': ''},
+        {'blake2b': 'hash1', 'path': 'foo', 'linktarget': ''},
+        {'blake2b': 'hash2', 'path': 'bar', 'linktarget': ''},
     ).and_yield(
-        {'xxh64': 'hash3', 'path': 'baz', 'linktarget': ''},
-        {'xxh64': 'nothash4', 'path': 'quux', 'linktarget': ''},
+        {'blake2b': 'hash3', 'path': 'baz', 'linktarget': ''},
+        {'blake2b': 'nothash4', 'path': 'quux', 'linktarget': ''},
     )
 
     assert module.compare_spot_check_hashes(
@@ -1154,18 +1209,26 @@ def test_compare_spot_check_hashes_uses_working_directory_to_access_source_paths
     flexmock(module).should_receive('hashable_source_path').with_args(
         '/working/dir/bar'
     ).and_return(True)
-    flexmock(module.borgmatic.execute).should_receive(
-        'execute_command_and_capture_output',
-    ).with_args(('xxh64sum', 'foo', 'bar'), working_directory='/working/dir').and_yield(
-        'hash1  foo',
-        'hash2  bar',
+    builtins = flexmock(sys.modules['builtins'])
+    builtins.should_receive('open').with_args('/working/dir/foo', 'rb').and_return(
+        foo_file := flexmock()
     )
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        foo_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash1'))
+    builtins.should_receive('open').with_args('/working/dir/bar', 'rb').and_return(
+        bar_file := flexmock()
+    )
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        bar_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash2'))
     flexmock(module.borgmatic.actions.check.paths).should_receive(
         'map_source_path_to_archive_path'
     ).replace_with(lambda source_path, *other: source_path)
+    flexmock(module.borgmatic.borg.feature).should_receive('available').and_return(False)
     flexmock(module.borgmatic.borg.list).should_receive('capture_archive_listing').and_yield(
-        {'xxh64': 'hash1', 'path': 'foo', 'linktarget': ''},
-        {'xxh64': 'nothash2', 'path': 'bar', 'linktarget': ''},
+        {'blake2b': 'hash1', 'path': 'foo', 'linktarget': ''},
+        {'blake2b': 'nothash2', 'path': 'bar', 'linktarget': ''},
     )
 
     assert module.compare_spot_check_hashes(
@@ -1207,19 +1270,27 @@ def test_compare_spot_check_hashes_with_slashdot_hack_returns_paths_having_faili
         None,
     )
     flexmock(module).should_receive('hashable_source_path').and_return(True)
-    flexmock(module.borgmatic.execute).should_receive(
-        'execute_command_and_capture_output',
-    ).with_args(('xxh64sum', '/base/./foo', '/base/./bar'), working_directory=None).and_yield(
-        'hash1  /base/./foo',
-        'hash2  /base/./bar',
+    builtins = flexmock(sys.modules['builtins'])
+    builtins.should_receive('open').with_args('/base/./foo', 'rb').and_return(
+        foo_file := flexmock()
     )
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        foo_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash1'))
+    builtins.should_receive('open').with_args('/base/./bar', 'rb').and_return(
+        bar_file := flexmock()
+    )
+    flexmock(module.hashlib).should_receive('file_digest').with_args(
+        bar_file, 'blake2b'
+    ).and_return(flexmock(hexdigest=lambda: 'hash2'))
     flexmock(module.borgmatic.actions.check.paths).should_receive(
         'map_source_path_to_archive_path'
     ).replace_with(lambda source_path, *other: source_path.split('/./')[-1].lstrip('/'))
+    flexmock(module.borgmatic.borg.feature).should_receive('available').and_return(False)
     flexmock(module.borgmatic.borg.list).should_receive('capture_archive_listing').and_yield(
-        {'xxh64': 'hash1', 'path': 'foo', 'linktarget': ''},
+        {'blake2b': 'hash1', 'path': 'foo', 'linktarget': ''},
         {},
-        {'xxh64': 'nothash2', 'path': 'bar', 'linktarget': ''},
+        {'blake2b': 'nothash2', 'path': 'bar', 'linktarget': ''},
     )
 
     assert module.compare_spot_check_hashes(
